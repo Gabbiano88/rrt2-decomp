@@ -4,6 +4,7 @@ Entry format: `- <Kind>: text`, where Kind is Feature, Improved, Change, Fix, Do
 
 ## Unreleased
 
+- Fix: the players list shows only the persons in the game, as the original does (the example save listed two unused slots, Clement Attlee and "Unassigned 4").
 ## v0.6.0 — 2026-11-19
 
 - Feature: automatic demand-matched car pre-fill when adding stops in `TrainEdit`, plus live YTD train profit (`+0xfd`), class/speed/cars in the main window's Trains tab, and an expand/collapse toggle (`mwexpand`) on the center box.

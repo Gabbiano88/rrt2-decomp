@@ -200,6 +200,7 @@ const CO_YEAR_CATS: usize = 0x46fe;
 const CO_ACCT: usize = 0x4766;
 const CO_ARCH_METRICS: usize = 0x49b6;
 /// Person record: human flag (finance.md 1, trains.md "Em aberto" 0x43c030).
+const PE_ACTIVE: usize = 0x04;
 const PE_HUMAN: usize = 0x122;
 /// Person record: cash (f64), holdings (`+0x1d3`), company chaired (`+0x263`) and reputation (`+0x52b`), finance.md 3.3
 /// and 17.2.
@@ -469,8 +470,8 @@ impl<'a> Info<'a> {
             .unwrap_or_else(|| DASH.to_owned())
     }
 
-    /// The players (`playrlst.win`): name, company chaired and cash, one row per person; the row
-    /// id is the person slot.
+    /// The players (`playrlst.win`): name, company chaired and cash, one row per person in the
+    /// game; the row id is the person slot.
     pub fn players_list(&self) -> ListPage {
         let mut t = Table::new(&[
             (&self.t(216, "Name"), 3.0, false),
@@ -479,6 +480,11 @@ impl<'a> Info<'a> {
         ]);
         for r in self.save.persons.ordered() {
             let p = Rec(&r.data);
+            // Only the persons in the game (`+0x04`), as the original's lists: the example
+            // save keeps two unused slots (Clement Attlee, "Unassigned 4") with stale cash.
+            if p.i32(PE_ACTIVE) == 0 {
+                continue;
+            }
             let chair = p.i32(PE_CHAIR_OF);
             let company = if self.detailed() && chair > 0 {
                 chair as u32
@@ -1958,6 +1964,32 @@ mod tests {
         assert_eq!(stations.rows[0][0], "Oxford");
         assert!(stations.rows[0][1..].iter().all(|c| c == "-"));
         assert_eq!(info.finance_page(1).title, "Great Western");
+    }
+
+    /// The players list skips the person slots that are not in the game: the Example save has
+    /// Brunel and Hudson in play and two unused slots.
+    #[test]
+    fn players_list_shows_only_the_persons_in_the_game() {
+        let Some((save, data)) = example() else {
+            return;
+        };
+        let texts = Texts::none();
+        let info = Info {
+            save: &save,
+            data: &data,
+            texts: &texts,
+            year: 1870,
+            month: 1,
+            day: 1,
+            minutes: 1,
+        };
+        let in_game = save
+            .persons
+            .ordered()
+            .filter(|r| Rec(&r.data).i32(PE_ACTIVE) != 0)
+            .count();
+        assert!(in_game < save.persons.ordered().count());
+        assert_eq!(info.players_list().table.rows.len(), in_game);
     }
 
     #[test]
