@@ -41,60 +41,12 @@ impl SimState {
     /// `effect_multiplier(e, company, 0, 0)` (cargo.md 5): the person level is the company's
     /// chairman.
     pub(super) fn effect_mult(&self, e: usize, company: usize) -> f32 {
-        let st = &self.save.state;
-        let o = ST_GLOBAL_EFFECTS + 2 * e;
-        let global = i16_at(st, o);
-        let (mut comp, mut person) = (None, None);
-        if let Some(r) = pool::record(&self.save.companies, company) {
-            comp = Some(i16_at(&r.data, CO_EFFECTS + 2 * e));
-            let p = i32_at(&r.data, CO_CHAIRMAN);
-            if p > 0
-                && let Some(pr) = pool::record(&self.save.persons, p as usize)
-            {
-                person = Some(i16_at(&pr.data, PE_EFFECTS + 2 * e));
-            }
-        }
-        effect_multiplier(EffectLevels {
-            global,
-            company: comp,
-            person,
-            territory: None,
-        })
-    }
-
-    /// Additive effect percentage (`0x46b5d0`): global + company + chairman.
-    pub(super) fn effect_sum(&self, e: usize, company: usize) -> i32 {
-        let st = &self.save.state;
-        let mut v = i32::from(i16_at(st, ST_GLOBAL_EFFECTS + 2 * e));
-        if let Some(r) = pool::record(&self.save.companies, company) {
-            v += i32::from(i16_at(&r.data, CO_EFFECTS + 2 * e));
-            let p = i32_at(&r.data, CO_CHAIRMAN);
-            if p > 0
-                && let Some(pr) = pool::record(&self.save.persons, p as usize)
-            {
-                v += i32::from(i16_at(&pr.data, PE_EFFECTS + 2 * e));
-            }
-        }
-        v
+        effect_mult_of(&self.save, e, company)
     }
 
     /// The date and economy values the finance code reads from globals.
     pub(super) fn fin_ctx(&self, minutes: i32, company: usize) -> Ctx<'_> {
-        let d = date_of(minutes);
-        let st = &self.save.state;
-        Ctx {
-            tables: &self.data.finance,
-            year: i32::from(d.year),
-            month: i32::from(d.month),
-            day: i32::from(d.day),
-            minutes,
-            econ_state: i32_at(st, ST_ECON_STATE).clamp(0, 4) as usize,
-            prime_rate: f32_at(st, ST_PRIME_RATE),
-            liquidity: f32_at(st, ST_LIQUIDITY),
-            price_effect: f64::from(self.effect_mult(0x1e, company)),
-            prime_effect_pct: self.effect_sum(0x20, company) as i16,
-            rating_effect: self.effect_sum(0x1f, company) as i16,
-        }
+        fin_ctx_of(&self.save, &self.data, minutes, company)
     }
 
     /// Salary of the manager hired by the company (`+0x13c`, table `0x54fdad`), 0 when none.
@@ -253,5 +205,65 @@ impl SimState {
             self.event_trigger(w, k);
         }
         r
+    }
+}
+
+/// [`SimState::effect_mult`] on a save.
+fn effect_mult_of(save: &Save, e: usize, company: usize) -> f32 {
+    let st = &save.state;
+    let global = i16_at(st, ST_GLOBAL_EFFECTS + 2 * e);
+    let (mut comp, mut person) = (None, None);
+    if let Some(r) = pool::record(&save.companies, company) {
+        comp = Some(i16_at(&r.data, CO_EFFECTS + 2 * e));
+        let p = i32_at(&r.data, CO_CHAIRMAN);
+        if p > 0
+            && let Some(pr) = pool::record(&save.persons, p as usize)
+        {
+            person = Some(i16_at(&pr.data, PE_EFFECTS + 2 * e));
+        }
+    }
+    effect_multiplier(EffectLevels {
+        global,
+        company: comp,
+        person,
+        territory: None,
+    })
+}
+
+/// Additive effect percentage (`0x46b5d0`): global + company + chairman.
+fn effect_sum_of(save: &Save, e: usize, company: usize) -> i32 {
+    let st = &save.state;
+    let mut v = i32::from(i16_at(st, ST_GLOBAL_EFFECTS + 2 * e));
+    if let Some(r) = pool::record(&save.companies, company) {
+        v += i32::from(i16_at(&r.data, CO_EFFECTS + 2 * e));
+        let p = i32_at(&r.data, CO_CHAIRMAN);
+        if p > 0
+            && let Some(pr) = pool::record(&save.persons, p as usize)
+        {
+            v += i32::from(i16_at(&pr.data, PE_EFFECTS + 2 * e));
+        }
+    }
+    v
+}
+
+/// The finance context of `company` at `minutes`, read from the save's globals: the economy
+/// state, prime rate, liquidity and effect levels. The world loop uses it through
+/// [`SimState::fin_ctx`]; screens that show prices outside the loop call it directly, so they
+/// quote what the simulation quotes.
+pub fn fin_ctx_of<'a>(save: &Save, data: &'a GameData, minutes: i32, company: usize) -> Ctx<'a> {
+    let d = date_of(minutes);
+    let st = &save.state;
+    Ctx {
+        tables: &data.finance,
+        year: i32::from(d.year),
+        month: i32::from(d.month),
+        day: i32::from(d.day),
+        minutes,
+        econ_state: i32_at(st, ST_ECON_STATE).clamp(0, 4) as usize,
+        prime_rate: f32_at(st, ST_PRIME_RATE),
+        liquidity: f32_at(st, ST_LIQUIDITY),
+        price_effect: f64::from(effect_mult_of(save, 0x1e, company)),
+        prime_effect_pct: effect_sum_of(save, 0x20, company) as i16,
+        rating_effect: effect_sum_of(save, 0x1f, company) as i16,
     }
 }

@@ -122,7 +122,6 @@ impl Info<'_> {
         if !self.detailed() {
             return Vec::new();
         }
-        let ctx = self.ctx();
         let mut out = Vec::new();
         for r in self.save.companies.ordered() {
             let rr = Rec(&r.data);
@@ -130,7 +129,8 @@ impl Info<'_> {
                 continue;
             }
             let slot = r.slot as u32;
-            let s = self.standing(&rr);
+            let ctx = self.ctx(slot);
+            let s = self.standing(slot, &rr);
             let co = &s.co;
             let founded = co.founded;
             let mut years = Vec::new();

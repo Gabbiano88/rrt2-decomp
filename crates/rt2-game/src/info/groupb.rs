@@ -223,7 +223,7 @@ impl Info<'_> {
                 continue;
             }
             let price = rec(&self.save.companies, c as u32)
-                .map(|r| self.standing(&r))
+                .map(|r| self.standing(c as u32, &r))
                 .and_then(|s| s.price)
                 .unwrap_or(0);
             let val = f64::from(h) * f64::from(price);
@@ -298,7 +298,7 @@ impl Info<'_> {
             };
         };
         let d = self.detailed();
-        let s = self.standing(&r);
+        let s = self.standing(slot, &r);
         let co = &s.co;
         let cell = |v: String| if d { v } else { DASH.to_owned() };
         let chair = r.i32(CO_CHAIRMAN);
@@ -495,7 +495,7 @@ impl Info<'_> {
             if d && rr.i32(CO_ACTIVE) == 0 {
                 continue;
             }
-            let s = self.standing(&rr);
+            let s = self.standing(r.slot as u32, &rr);
             let mark = if self.is_human_company(&rr) { " *" } else { "" };
             let slot = r.slot as u32;
             let cell = |v: String| if d { v } else { DASH.to_owned() };
@@ -687,7 +687,7 @@ impl Info<'_> {
             if self.detailed() && rr.i32(CO_ACTIVE) == 0 {
                 continue;
             }
-            let s = self.standing(&rr);
+            let s = self.standing(r.slot as u32, &rr);
             if let Some(p) = s.price {
                 v.push((
                     self.company_name(r.slot as u32),

@@ -4,6 +4,8 @@ Entry format: `- <Kind>: text`, where Kind is Feature, Improved, Change, Fix, Do
 
 ## Unreleased
 
+- Fix: the information screens (stock market, finances, reports, ticker) quote share prices, credit ratings and per-share figures in the save's own economy state, prime rate, liquidity and effect levels, read as the simulation reads them; they always used a normal economy, so in a boom every price showed 1/1.2 of the game's (night2ex: CSX $50 instead of $60).
+
 ## v0.6.0 — 2026-11-19
 
 - Feature: automatic demand-matched car pre-fill when adding stops in `TrainEdit`, plus live YTD train profit (`+0xfd`), class/speed/cars in the main window's Trains tab, and an expand/collapse toggle (`mwexpand`) on the center box.

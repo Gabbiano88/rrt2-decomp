@@ -371,9 +371,18 @@ impl<'a> Info<'a> {
 
     // ---- companies ------------------------------------------------------------------------
 
-    fn ctx(&self) -> Ctx<'_> {
-        // Economic state 0..4 is a game global (`0x570717`) that is not in the decoded part of
-        // the save: use the initial state 2 (cargo.md 9). TODO: read it from the state block.
+    /// The finance context for `company`'s figures. In the 0x2348 layout it is read from the
+    /// save's globals exactly as the simulation reads it ([`rt2_sim::tick::fin_ctx_of`]), so the
+    /// screens show the prices the game quotes: economy state, prime rate, liquidity and the
+    /// company's effect levels. Older layouts keep the start values (state 2), because their
+    /// state block is not decoded.
+    fn ctx(&self, company: u32) -> Ctx<'_> {
+        if self.save.layout.version == MAGIC_2348 {
+            let mut ctx =
+                rt2_sim::tick::fin_ctx_of(self.save, self.data, self.minutes, company as usize);
+            (ctx.year, ctx.month, ctx.day) = (self.year, self.month, self.day);
+            return ctx;
+        }
         let state = 2usize;
         Ctx {
             tables: &self.data.finance,
@@ -390,9 +399,9 @@ impl<'a> Info<'a> {
         }
     }
 
-    fn standing(&self, r: &Rec) -> Standing {
+    fn standing(&self, slot: u32, r: &Rec) -> Standing {
         let mut co = company_from_record(r);
-        let ctx = self.ctx();
+        let ctx = self.ctx(slot);
         let (price, rating, book_ps) = if self.detailed() && co.shares > 0 {
             // Share price: quote without trading (finance.md 3.2); rating: finance.md 4.2.
             let price = co.trade_price(&ctx, 0, false);
@@ -538,7 +547,7 @@ impl<'a> Info<'a> {
             if d && rr.i32(crate::buildtools::CO_ACTIVE) == 0 {
                 return None;
             }
-            let s = self.standing(&rr);
+            let s = self.standing(r.slot as u32, &rr);
             Some(CompanyRow {
                 slot: r.slot as u32,
                 name: self.company_name(r.slot as u32),
@@ -570,7 +579,7 @@ impl<'a> Info<'a> {
         for r in self.save.companies.ordered() {
             let rr = Rec(&r.data);
             let name = self.company_name(r.slot as u32);
-            let s = self.standing(&rr);
+            let s = self.standing(r.slot as u32, &rr);
             let mark = if self.is_human_company(&rr) { " *" } else { "" };
             let shares = i64::from(s.co.shares);
             t.push(
@@ -614,7 +623,7 @@ impl<'a> Info<'a> {
             };
         };
         let name = self.company_name(slot);
-        let s = self.standing(&r);
+        let s = self.standing(slot, &r);
         let co = &s.co;
         let d = self.detailed();
         let chair = {
@@ -685,7 +694,7 @@ impl<'a> Info<'a> {
         );
 
         // Stock figures (finance.md 3: price; 1: book value, revenue and profit per share).
-        let ctx = self.ctx();
+        let ctx = self.ctx(slot);
         let per_share = |m: usize| {
             if d && co.shares > 0 {
                 format!("${:.2}", co.live_metric(&ctx, m))
@@ -1958,6 +1967,47 @@ mod tests {
         assert_eq!(stations.rows[0][0], "Oxford");
         assert!(stations.rows[0][1..].iter().all(|c| c == "-"));
         assert_eq!(info.finance_page(1).title, "Great Western");
+    }
+
+    /// The screens quote share prices in the save's economy, as the simulation does: the
+    /// Example save upgraded to 0x2348 and put in a boom (state 4, factor 1.2) quotes more than
+    /// in a normal economy (state 2, factor 1.0). Before, the screens always used state 2.
+    #[test]
+    fn share_prices_follow_the_saves_economy_state() {
+        let Some((old, data)) = example() else {
+            return;
+        };
+        let mut save = rt2_sim::convert::upgrade(&old, &mut rt2_formats::terrain::GameRng(0));
+        let texts = Texts::none();
+        let mut quotes = |state: u32| {
+            save.state[0x22F..0x233].copy_from_slice(&state.to_le_bytes());
+            let info = Info {
+                save: &save,
+                data: &data,
+                texts: &texts,
+                year: 1875,
+                month: 12,
+                day: 10,
+                // Not 0: a stamp of 0 would return the price cached in the record.
+                minutes: 1,
+            };
+            assert!(info.detailed());
+            save.companies
+                .ordered()
+                .map(|r| {
+                    let ctx = info.ctx(r.slot as u32);
+                    assert_eq!(ctx.econ_state, state as usize);
+                    company_from_record(&Rec(&r.data)).fundamental_price(&ctx)
+                })
+                .collect::<Vec<_>>()
+        };
+        let normal = quotes(2);
+        let boom = quotes(4);
+        // Prices at the $1 floor stay there; every other one rises.
+        assert!(normal.iter().zip(&boom).any(|(n, b)| b > n));
+        for (n, b) in normal.iter().zip(&boom) {
+            assert!(*b > *n || *b == 1.0, "normal {n}, boom {b}");
+        }
     }
 
     #[test]
