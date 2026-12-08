@@ -368,7 +368,7 @@ impl Info<'_> {
             ),
             (
                 self.t(1009, "Dividend Per Share"),
-                cell(format!("${:.2}", co.dividend)),
+                cell(cents(f64::from(co.dividend))),
             ),
             (
                 self.t(1005, "Share Price"),

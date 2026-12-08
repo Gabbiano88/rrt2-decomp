@@ -118,6 +118,29 @@ pub fn money(v: f64) -> String {
     format!("{}${out}", if n < 0 { "-" } else { "" })
 }
 
+/// `0x475da0` mode 1: thousands as "$500K", millions as "$1.2M" once the thousands do not fit
+/// in ten characters; the sign goes before the dollar.
+fn money_short(v: f64) -> String {
+    use rt2_sim::scenario::engine::number_text;
+    let neg = v < 0.0;
+    let a = v.abs();
+    let mut t = number_text(a * 0.001, 999) + "K";
+    if t.len() > 11 - usize::from(neg) - 1 {
+        t = number_text(a * 1e-6, 999) + "M";
+    }
+    format!("{}${t}", if neg { "-" } else { "" })
+}
+
+/// Dollars and cents with the sign before the dollar, as the original's money fields
+/// (`-$4.67`, not `$-4.67`).
+fn cents(v: f64) -> String {
+    if v < 0.0 {
+        format!("-${:.2}", -v)
+    } else {
+        format!("${v:.2}")
+    }
+}
+
 fn int(v: i64) -> String {
     money(v as f64).replace('$', "")
 }
@@ -473,7 +496,7 @@ impl<'a> Info<'a> {
         row(self.t(162, "Shares Outstanding"), int(i64::from(co.shares)));
         row(
             self.t(273, "Annual Dividend"),
-            format!("${:.2}", co.dividend),
+            cents(f64::from(co.dividend)),
         );
         row(self.t(271, "Annual Cash Flow"), thousands(flows[2]));
         row(
@@ -652,7 +675,7 @@ impl<'a> Info<'a> {
                         money(f64::from(p)),
                         int(shares),
                         money(f64::from(p) * shares as f64),
-                        format!("${:.2}", s.co.dividend),
+                        cents(f64::from(s.co.dividend)),
                         money(s.book_ps),
                         self.grade(s.rating),
                     ],
@@ -759,7 +782,7 @@ impl<'a> Info<'a> {
         let ctx = self.ctx(slot);
         let per_share = |m: usize| {
             if d && co.shares > 0 {
-                format!("${:.2}", co.live_metric(&ctx, m))
+                cents(co.live_metric(&ctx, m))
             } else {
                 DASH.to_owned()
             }
@@ -778,7 +801,7 @@ impl<'a> Info<'a> {
             (
                 self.t(1009, "Dividend Per Share"),
                 if d {
-                    format!("${:.2}", co.dividend)
+                    cents(f64::from(co.dividend))
                 } else {
                     DASH.into()
                 },
@@ -810,18 +833,21 @@ impl<'a> Info<'a> {
             ),
         ];
 
+        // The original's bond list (`0x442aae` on): Year Matures, Amount, Interest Rate (LNG 58,
+        // 59, 60), the year plain (mode 7), the amount as "$500K" (`0x475da0` mode 1) and the rate
+        // as a whole percent (mode 4).
         let mut bonds = Table::new(&[
-            (&self.t(59, "Amount"), 1.6, true),
             (&self.t(58, "Year Matures"), 1.4, true),
+            (&self.t(59, "Amount"), 1.6, true),
             (&self.t(60, "Interest Rate"), 1.4, true),
         ]);
         for b in &co.bonds {
             bonds.push(
                 0,
                 vec![
-                    money(f64::from(b.principal)),
                     b.maturity_year.to_string(),
-                    pct(f64::from(b.rate)),
+                    money_short(f64::from(b.principal)),
+                    rt2_sim::scenario::engine::whole_percent_text(f64::from(b.rate)),
                 ],
             );
         }
