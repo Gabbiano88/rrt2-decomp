@@ -548,4 +548,5 @@ fn the_engine_list_shot_can_open_on_a_given_row() {
     assert!(s.show_dialog("train-buy-2"));
     assert!(matches!(top(&s), Some(Dialog::TrainBuy { sel: 2, .. })));
     assert!(!s.show_dialog("train-buy-x"));
+    assert!(!s.show_dialog("industry-x"));
 }

@@ -2097,7 +2097,7 @@ impl AppState {
 
     /// Screenshots: opens one of these windows for the first suitable object; false if there is
     /// none. Names: `station`, `station-buy`, `train-buy` (or `train-buy-N`, with row N of the
-    /// list selected), `train-edit`, `industry`, `rights`.
+    /// list selected), `train-edit`, `industry` (or `industry-N`, building slot N), `rights`.
     pub fn show_build_screen(&mut self, name: &str) -> bool {
         let Some(co) = self.player() else {
             return false;
@@ -2174,6 +2174,25 @@ impl AppState {
                 _ => return None,
             })
         };
+        // `industry-N`: the information box of building slot N, if that slot is in use.
+        if let Some(n) = name.strip_prefix("industry-") {
+            let building = match (&self.screen, n.parse::<usize>()) {
+                (Screen::Game(g), Ok(slot)) => g.world.save_ref().and_then(|s| {
+                    s.objects
+                        .ordered()
+                        .find(|o| o.slot == slot)
+                        .map(|o| o.slot as i32)
+                }),
+                _ => None,
+            };
+            return match building {
+                Some(b) => {
+                    self.open_industry(b);
+                    true
+                }
+                None => false,
+            };
+        }
         if name == "industry" {
             let building = match &self.screen {
                 Screen::Game(g) => g.world.save_ref().and_then(|s| {
