@@ -11,7 +11,15 @@ pub enum ExeError {
     BadImage(&'static str),
     #[error("virtual range {va:#x}..+{len:#x} is not backed by file data")]
     Unmapped { va: u32, len: usize },
+    #[error(
+        "this RT2_PLAT.EXE is compressed (the Steam build ships it packed), so its tables cannot \
+         be read; rrt2 needs an uncompressed RT2_PLAT.EXE, such as the CD or GOG one"
+    )]
+    Packed,
 }
+
+/// `IMAGE_SCN_CNT_CODE`: the section holds executable code.
+const SCN_CODE: u32 = 0x20;
 
 #[derive(Clone, Debug)]
 struct Section {
@@ -59,9 +67,17 @@ impl Exe {
         let mut sections = Vec::new();
         for i in 0..nsec {
             let s = opt + opt_size + i * 40;
+            let virtual_size = u32_at(&bytes, s + 8)?;
+            let raw_size = u32_at(&bytes, s + 16)?;
+            // A packed exe keeps its code compressed: the code section is much larger in memory
+            // than in the file (Steam's RT2_PLAT.EXE: 0x19b000 bytes from 0x66400). Reading
+            // tables from it would only fail later with an `Unmapped` range.
+            if u32_at(&bytes, s + 36)? & SCN_CODE != 0 && raw_size < virtual_size / 2 {
+                return Err(ExeError::Packed);
+            }
             sections.push(Section {
                 va: image_base.wrapping_add(u32_at(&bytes, s + 12)?),
-                raw_size: u32_at(&bytes, s + 16)?,
+                raw_size,
                 raw_off: u32_at(&bytes, s + 20)?,
             });
         }
@@ -135,6 +151,18 @@ mod tests {
         assert_eq!(exe.f32s(0x401000, 1).unwrap(), vec![1.5]);
         assert!(exe.read(0x401010, 1).is_err());
         assert!(exe.read(0x500000, 1).is_err());
+    }
+
+    #[test]
+    fn reports_a_packed_code_section() {
+        let mut b = fake();
+        let s = 0x98 + 0xe0;
+        b[s + 8..s + 12].copy_from_slice(&0x1000u32.to_le_bytes()); // virtual size
+        b[s + 36..s + 40].copy_from_slice(&SCN_CODE.to_le_bytes());
+        assert!(matches!(Exe::from_bytes(b.clone()), Err(ExeError::Packed)));
+        // The same section with its code all in the file loads.
+        b[s + 8..s + 12].copy_from_slice(&0x10u32.to_le_bytes());
+        assert!(Exe::from_bytes(b).is_ok());
     }
 
     #[test]
