@@ -168,10 +168,9 @@ impl Info<'_> {
         if r.company == 0 {
             return BookPage {
                 title,
-                blocks: vec![Block::Note(self.t(
-                    62,
-                    "You don't control any company at the moment.",
-                ))],
+                blocks: vec![Block::Note(
+                    self.t(62, "You don't control any company at the moment."),
+                )],
                 lines: Vec::new(),
             };
         }
@@ -230,7 +229,10 @@ impl Info<'_> {
                 .replace("%2", &name(b)),
             ));
         }
-        let economy = self.data.image.u16(0x0055_3904 + 2 * u32::from(r.economy.min(4)));
+        let economy = self
+            .data
+            .image
+            .u16(0x0055_3904 + 2 * u32::from(r.economy.min(4)));
         blocks.push(Block::Note(
             self.t(2378, "Economy status - %1")
                 .replace("%1", &self.t(u32::from(economy), "")),
@@ -258,10 +260,20 @@ impl Info<'_> {
         let per = (n - 1) / ROWS_PER_PAGE + 1;
         let metric = (sub / per).min(1);
         // Column heads: "Company" and the u16 at `0x553934 + 2 metric` (Revenue, Profit).
-        let head = self.t(u32::from(self.data.image.u16(0x0055_3934 + 2 * metric as u32)), "");
+        let head = self.t(
+            u32::from(self.data.image.u16(0x0055_3934 + 2 * metric as u32)),
+            "",
+        );
         let rows = &r.companies[metric];
         let pick = |x: &Ranked| (self.company_name(x.slot), x.slot == r.company);
-        self.comparison(r, title, (self.t(178, "Company"), head), rows, sub % per, pick)
+        self.comparison(
+            r,
+            title,
+            (self.t(178, "Company"), head),
+            rows,
+            sub % per,
+            pick,
+        )
     }
 
     /// `0x4eae60`: the persons by net worth.
@@ -337,7 +349,11 @@ mod tests {
         for r in 0..7 {
             p32(&mut s, 0x105f + 4 * r, 10 + r as u32);
             for j in 0..10 {
-                let v = if j < 3 { 1000.0 * (r * 10 + j) as f64 } else { NOT_FOUNDED };
+                let v = if j < 3 {
+                    1000.0 * (r * 10 + j) as f64
+                } else {
+                    NOT_FOUNDED
+                };
                 p64(&mut s, 0x117f + 8 * (r * 10 + j), v);
             }
         }
@@ -360,7 +376,10 @@ mod tests {
         assert_eq!(r.companies[0].len(), 7);
         let row = &r.companies[0][1];
         assert_eq!(row.slot, 11);
-        assert_eq!(row.history[..4], [Some(10_000.0), Some(11_000.0), Some(12_000.0), None]);
+        assert_eq!(
+            row.history[..4],
+            [Some(10_000.0), Some(11_000.0), Some(12_000.0), None]
+        );
         assert_eq!(thousands(839_713.0), 839_000.0);
         assert_eq!(thousands(-81_349.0), -81_000.0);
     }

@@ -2095,9 +2095,9 @@ impl AppState {
         let (x, y, w, h) = (92.0 * sx, 20.0 * sx, 392.0 * sx, 480.0 * sx);
         // The book of the year that ended (`0x4eb370`), from the record the year end saved.
         let report = self.with_info(|i| i.year_report()).flatten();
-        let page = report.as_ref().and_then(|r| {
-            self.with_info(|i| (i.year_page(r, tab, sub), r.sub_pages(tab)))
-        });
+        let page = report
+            .as_ref()
+            .and_then(|r| self.with_info(|i| (i.year_page(r, tab, sub), r.sub_pages(tab))));
         ui.add(
             root,
             label(
@@ -2133,10 +2133,17 @@ impl AppState {
         } else {
             y + 230.0 * sx
         };
+        // Figures and tables through the info screens' drawing; the book's sentences in ink,
+        // centred, a blank line apart (`0x4f3180` with centring, as the original's pages).
+        let (notes, others): (Vec<&Block>, Vec<&Block>) = page
+            .blocks
+            .iter()
+            .partition(|b| matches!(b, Block::Note(_)));
+        let others: Vec<Block> = others.into_iter().cloned().collect();
         info_ui::draw_blocks(
             ui,
             root,
-            &page.blocks,
+            &others,
             x,
             y + 66.0 * sx,
             w,
@@ -2144,8 +2151,47 @@ impl AppState {
             rowh,
             (rowh * 0.64).max(10.0),
         );
+        let size = (15.0 * sx).round().max(9.0);
+        let note_font = game_font(8).with_size(size);
+        let line_h = (size * 1.35).round();
+        let rows: f32 = others
+            .iter()
+            .map(|b| match b {
+                Block::Facts(f) => f.len() as f32,
+                Block::Table { table, .. } => table.rows.len() as f32 + 2.0,
+                Block::Note(_) => 0.0,
+            })
+            .sum();
+        let mut ny = y
+            + 66.0 * sx
+            + if rows > 0.0 {
+                rows * rowh + 16.0 * sx
+            } else {
+                0.0
+            };
+        for b in notes {
+            let Block::Note(text) = b else { continue };
+            for line in Self::body_lines(text, w, size) {
+                if ny + line_h > blocks_bottom {
+                    break;
+                }
+                ui.add(
+                    root,
+                    label(&line, note_font, INK, Align::Center),
+                    at(x, ny, w, line_h),
+                );
+                ny += line_h;
+            }
+            ny += line_h;
+        }
         if !page.lines.is_empty() {
-            self.year_end_graph(ui, root, &page.lines, (x, y + 240.0 * sx, w, 200.0 * sx), sx);
+            self.year_end_graph(
+                ui,
+                root,
+                &page.lines,
+                (x, y + 240.0 * sx, w, 200.0 * sx),
+                sx,
+            );
         }
         let bf = game_font(1).with_size((game_font(1).size * sx).round().max(9.0));
         // "Previous" and "Next" (LNG 303, 301) while there is another sub-page (`0x4eb3fa`).
@@ -2277,15 +2323,30 @@ impl AppState {
                     INK,
                     Align::Right,
                 ),
-                at(x, y + (row as f32 + 0.5) * cell_h - 7.0 * sx, label_w - 4.0 * sx, 14.0 * sx),
+                at(
+                    x,
+                    y + (row as f32 + 0.5) * cell_h - 7.0 * sx,
+                    label_w - 4.0 * sx,
+                    14.0 * sx,
+                ),
             );
         }
         for &tick in &view.x_ticks {
             let (col, _) = reports::cell_of(&view, COLS, ROWS, tick, 0.0);
             ui.add(
                 root,
-                label(&reports::ym_of(tick).0.to_string(), small, INK, Align::Center),
-                at(cx + (col as f32 + 0.5) * cell_w - 30.0 * sx, y + plot_h + 2.0 * sx, 60.0 * sx, 14.0 * sx),
+                label(
+                    &reports::ym_of(tick).0.to_string(),
+                    small,
+                    INK,
+                    Align::Center,
+                ),
+                at(
+                    cx + (col as f32 + 0.5) * cell_w - 30.0 * sx,
+                    y + plot_h + 2.0 * sx,
+                    60.0 * sx,
+                    14.0 * sx,
+                ),
             );
         }
     }
