@@ -1524,8 +1524,11 @@ impl AppState {
                 cash = q.cash;
                 power = q.power;
                 if q.held != 0 {
+                    // The account's "Stock" is `0x4a6d00(1)`: each position at the last
+                    // stored price (`+0x427e`, read by `0x43b400`), not today's quote; the
+                    // positions themselves show today's quote, as the original's rows do.
+                    stock += f64::from(q.held) * f64::from(q.last_price);
                     let v = f64::from(q.held) * f64::from(q.price);
-                    stock += v;
                     held.push(format!(
                         "{} {} ({})",
                         self.cname(c),
