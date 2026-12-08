@@ -30,7 +30,7 @@ use crate::todo_hook;
 use crate::world::World;
 
 mod company;
-pub use company::fin_ctx_of;
+pub use company::{company_goodwill_of, fin_ctx_of};
 mod demolish;
 mod editor;
 mod events;

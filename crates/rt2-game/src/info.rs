@@ -2010,6 +2010,42 @@ mod tests {
         }
     }
 
+    /// The company book's overview reads the executable's tables as the original does: the
+    /// Example save's CSX has Frederick Billings (manager 1), "Company Overhead: 10% cheaper"
+    /// on the original's screen; the other cases of the value switch and the cargo labels.
+    #[test]
+    fn overview_lines_follow_the_originals_tables() {
+        let Some((save, data)) = example() else {
+            return;
+        };
+        let dir = PathBuf::from(std::env::var_os("RT2_DIR").unwrap());
+        let texts = Texts::load(&dir, Vec::new(), "en");
+        let info = Info {
+            save: &save,
+            data: &data,
+            texts: &texts,
+            year: 1875,
+            month: 12,
+            day: 10,
+            minutes: 1,
+        };
+        let pair = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+        assert_eq!(
+            info.manager_bonuses(1),
+            vec![pair("Company Overhead", "10% cheaper")]
+        );
+        assert_eq!(info.effect_value(15, 25), "25% higher");
+        assert_eq!(info.effect_value(31, 1), "1 grade(s) higher");
+        assert_eq!(info.effect_value(33, 50), "50% fewer robberies");
+        assert_eq!(info.effect_value(35, -5), "5% slower");
+        assert_eq!(info.effect_value(39, 10), "10% safer");
+        assert_eq!(info.effect_value(43, 10), "10% better");
+        assert_eq!(info.effect_value(40, 20), "20% higher");
+        assert_eq!(info.effect_label(62), "Passenger Revenue");
+        assert_eq!(info.effect_label(89), "Iron Revenue");
+        assert_eq!(info.effect_label(61), "All Passenger & Cargo Revenue");
+    }
+
     #[test]
     fn picking_finds_the_industry_before_the_city_and_the_territory_last() {
         let Some((save, data)) = example() else {

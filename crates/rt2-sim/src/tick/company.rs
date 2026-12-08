@@ -267,3 +267,60 @@ pub fn fin_ctx_of<'a>(save: &Save, data: &'a GameData, minutes: i32, company: us
         rating_effect: effect_sum_of(save, 0x1f, company) as i16,
     }
 }
+
+/// `company_goodwill(territory)` (`0x43eca0`, scenarios.md 3.5): over the blocks of the
+/// territories `1..=count`, `v = loads_life/N + (track >> 4) + loads_year` (`i16` at block
+/// `+7`, `+3`, `+5`; `N = max(1, ftol((founded - year) * 1.5))`, so 1 for a company already
+/// founded); the standing `+0x4229` becomes `ftol((Σ standing*v / Σ v + standing) * 0.5)`
+/// when `Σ v > 0` (positive `v` only); with a territory (ignored when there is a single
+/// one) it is averaged with that territory's standing; times `effect(0x28)`, in `0..=10000`.
+/// `fix_age` is `Fix::GoodwillAge` (the original swaps the operands of the age). Shared by the
+/// scenario functions and the company book.
+pub fn company_goodwill_of(
+    save: &Save,
+    minutes: i32,
+    company: usize,
+    territory: i32,
+    fix_age: bool,
+) -> i32 {
+    const CO_TERR_BLOCK: usize = 0x479;
+    const CO_TERR_STRIDE: usize = 0x1ed;
+    let block_off = |t: i32| CO_TERR_BLOCK + t.max(0) as usize * CO_TERR_STRIDE;
+    let Some(r) = pool::record(&save.companies, company) else {
+        return 0;
+    };
+    let c = r.data.as_slice();
+    let n_terr = save.territories.count;
+    let territory = if n_terr == 1 { 0 } else { territory };
+    let mut g = i32_at(c, 0x4229);
+    let year = i32::from(date_of(minutes).year);
+    // Original bug: `founded - year` (always <= 0, so N = 1); the fix uses the age.
+    let age = if fix_age {
+        year.wrapping_sub(i32_at(c, 0x148))
+    } else {
+        i32_at(c, 0x148).wrapping_sub(year)
+    };
+    let n = ftol(f64::from(age) * 1.5).max(1);
+    let (mut sum_v, mut sum_sv) = (0.0f64, 0.0f64);
+    for t in 1..=n_terr {
+        let b = block_off(t as i32);
+        if b + 9 > c.len() {
+            break;
+        }
+        let v = i32::from(i16_at(c, b + 7)) / n
+            + (i32::from(i16_at(c, b + 3)) >> 4)
+            + i32::from(i16_at(c, b + 5));
+        if v > 0 {
+            sum_sv += f64::from(i32::from(i16_at(c, b + 1)).wrapping_mul(v));
+            sum_v += f64::from(v);
+        }
+    }
+    if sum_v > 0.0 {
+        g = ftol((sum_sv / sum_v + f64::from(g)) * 0.5);
+    }
+    if territory != 0 {
+        g = (i32::from(i16_at(c, block_off(territory) + 1)) + g) / 2;
+    }
+    let m = f64::from(effect_mult_of(save, 0x28, company));
+    ftol(m * f64::from(g.max(0))).clamp(0, 10_000)
+}

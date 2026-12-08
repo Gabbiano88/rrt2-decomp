@@ -6,7 +6,7 @@
 //! records after each call. Functions and effects whose data is not modelled return the
 //! documented default (0) and are counted in the [`HookLog`](crate::hooks::HookLog).
 
-use super::company::{PE_ACTIVE, PE_CASH, PE_EFFECTS, PE_HOLDINGS};
+use super::company::{PE_ACTIVE, PE_CASH, PE_EFFECTS, PE_HOLDINGS, company_goodwill_of};
 use super::*;
 use crate::company_record::{CO_ACCT, CO_ACTIVE, CO_CATS, CO_CHAIRMAN, CO_EFFECTS, CO_YEAR_CATS};
 use crate::finance::Company;
@@ -240,42 +240,16 @@ impl ScWorld<'_> {
     /// when `Σ v > 0` (positive `v` only); with a territory (ignored when there is a single
     /// one) it is averaged with that territory's standing; times `effect(0x28)`, in `0..=10000`.
     fn goodwill(&self, company: i32, territory: i32) -> i32 {
-        let Some(c) = self.co(company) else {
+        if self.co(company).is_none() {
             return 0;
-        };
-        let n_terr = self.s.save.territories.count;
-        let territory = if n_terr == 1 { 0 } else { territory };
-        let mut g = i32_at(c, 0x4229);
-        let year = i32::from(date_of(self.minutes).year);
-        // Original bug: `founded - year` (always <= 0, so N = 1); the fix uses the age.
-        let age = if self.s.rules.has(Fix::GoodwillAge) {
-            year.wrapping_sub(i32_at(c, 0x148))
-        } else {
-            i32_at(c, 0x148).wrapping_sub(year)
-        };
-        let n = ftol_(f64::from(age) * 1.5).max(1);
-        let (mut sum_v, mut sum_sv) = (0.0f64, 0.0f64);
-        for t in 1..=n_terr {
-            let b = Self::block_off(t as i32);
-            if b + 9 > c.len() {
-                break;
-            }
-            let v = i32::from(i16_at(c, b + 7)) / n
-                + (i32::from(i16_at(c, b + 3)) >> 4)
-                + i32::from(i16_at(c, b + 5));
-            if v > 0 {
-                sum_sv += f64::from(i32::from(i16_at(c, b + 1)).wrapping_mul(v));
-                sum_v += f64::from(v);
-            }
         }
-        if sum_v > 0.0 {
-            g = ftol_((sum_sv / sum_v + f64::from(g)) * 0.5);
-        }
-        if territory != 0 {
-            g = (i32::from(i16_at(c, Self::block_off(territory) + 1)) + g) / 2;
-        }
-        let m = f64::from(self.s.effect_mult(0x28, company as usize));
-        ftol_(m * f64::from(g.max(0))).clamp(0, 10_000)
+        company_goodwill_of(
+            &self.s.save,
+            self.minutes,
+            company as usize,
+            territory,
+            self.s.rules.has(Fix::GoodwillAge),
+        )
     }
 
     /// `0x46b9a0`: some station network (`+0x57 < 0x100`) of `company` (0 = any owner) has a

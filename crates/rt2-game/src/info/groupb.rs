@@ -6,6 +6,7 @@
 //! standing in the territories), 14.2 (manager table), scenarios.md (track and speed counters).
 
 use super::*;
+use rt2_sim::scenario::engine::number_text;
 
 /// Company record offsets used here (finance.md 1, scenarios.md "empresa").
 const CO_SALARY: usize = 0x134;
@@ -282,6 +283,123 @@ impl Info<'_> {
         }
     }
 
+    /// The board's view of the chairman under the company book's chairman (`0x443d40`):
+    /// "This company is wholly owned by %1" (LNG 2364) when the chairman holds every share,
+    /// else "Investors are %1 the chairman's performance." (LNG 172) with the word of the
+    /// rating step `clamp((+0x46a + 58) / 9, 0, 12)` (`0x43c730`; words: the u16 table at
+    /// `0x553910`, LNG 1223 "utterly outraged at" .. 1235 "ecstatic about").
+    pub(super) fn board_view(&self, slot: u32, r: &Rec, chair: i32) -> String {
+        let idx = self.company_set().iter().position(|&c| c as u32 == slot);
+        let held = idx.and_then(|i| {
+            rec(&self.save.persons, chair as u32).map(|p| p.i32(PE_HOLDINGS + 4 * i))
+        });
+        if held.is_some_and(|h| h == r.i32(CO_SHARES)) {
+            return self
+                .t(2364, "This company is wholly owned by %1")
+                .replace("%1", &self.person_name(chair as u32));
+        }
+        let step = (r.i32(CO_PERF).wrapping_add(58) / 9).clamp(0, 12) as u32;
+        let word = self.data.image.u16(0x0055_3910 + 2 * step);
+        self.t(172, "Investors are %1 the chairman's performance.")
+            .replace("%1", &self.t(u32::from(word), ""))
+    }
+
+    /// The company book's "Management Bonuses" (`0x4441da`): each effect of manager `m`
+    /// (`0x54fdb1 + 0x11 m`, up to four `(effect, value)` pairs) as its label (`0x45a460`)
+    /// and its value text (`0x45a630`).
+    pub(super) fn manager_bonuses(&self, m: i32) -> Vec<(String, String)> {
+        let base = 0x0054_fdb1 + 0x11 * m as u32;
+        (0..4u32)
+            .filter_map(|k| {
+                let e = self.data.image.u8(base + 2 * k);
+                (e != 0).then(|| {
+                    let v = i32::from(self.data.image.i8(base + 2 * k + 1));
+                    (self.effect_label(e), self.effect_value(e, v))
+                })
+            })
+            .collect()
+    }
+
+    /// `0x45a460` for the effects a manager can have: `0x3e..=0x5d` are "%1 Revenue" (LNG 69)
+    /// of the cargo named by the u16 at `0x553558 + 2e`, `0x5f..=0x7e` "%1 Production" (70)
+    /// of the u16 at `0x553516 + 2e`, each with its first letter raised; the effects below
+    /// `0x3e` name the u16 at `0x55055e + 16e` ("Company Overhead" for 15).
+    pub(super) fn effect_label(&self, e: u8) -> String {
+        let e = u32::from(e);
+        let named = |lng: u32, table: u32| {
+            let cargo = self.t(u32::from(self.data.image.u16(table + 2 * e)), "");
+            let mut c = cargo.chars();
+            let cargo = c.next().map_or(String::new(), |f| {
+                f.to_uppercase().collect::<String>() + c.as_str()
+            });
+            self.t(lng, "%1").replace("%1", &cargo)
+        };
+        match e {
+            0x3e..=0x5d => named(69, 0x0055_3558),
+            0x5f..=0x7e => named(70, 0x0055_3516),
+            _ if e < 0x3e => self.t(u32::from(self.data.image.u16(0x0055_055e + 16 * e)), ""),
+            _ => format!("#{e}"),
+        }
+    }
+
+    /// `0x45a630` for the effects a manager can have (`1..=0x7e`): effects `1..=0x3b` pick a
+    /// case from the switch table at `0x45b130` (below), the rest take case 12. Each case is
+    /// a pair of LNG strings, the first for a value above 0 and the second otherwise, with
+    /// `%1` the absolute value in whole percent (`0x475980` mode 4 of `|v| * 0.01`), or as a
+    /// plain number for case 4 (credit grades).
+    pub(super) fn effect_value(&self, e: u8, v: i32) -> String {
+        const CASES: [u8; 0x3b] = [
+            0, 0, 0, 0, 1, 1, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
+            12, 4, 5, 6, 12, 7, 7, 7, 7, 8, 12, 7, 9, 9, 9, 9, 7, 7, 7, 7, 10, 10, 10, 10, 10, 11,
+            11, 11, 11, 11,
+        ];
+        let case = match e {
+            1..=0x3b => CASES[usize::from(e) - 1],
+            0x3c..=0x7e => 12,
+            _ => 0xff,
+        };
+        let (up, down, percent) = match case {
+            3 => (77, 78, true),     // higher / cheaper
+            4 => (79, 80, false),    // grade(s) higher / lower
+            6 => (2388, 2389, true), // fewer / more robberies
+            7 => (87, 88, true),     // faster / slower
+            8 => (89, 90, true),     // safer / riskier
+            9 => (83, 84, true),     // better / worse
+            12 => (91, 92, true),    // higher / lower
+            _ => return format!("{v:+}"),
+        };
+        let a = f64::from(v.abs());
+        let n = if percent {
+            format!("{}%", number_text(a * 0.01 * 1.00001 * 100.0, 10))
+        } else {
+            number_text(a, 10)
+        };
+        self.t(if v > 0 { up } else { down }, "%1")
+            .replace("%1", &n)
+    }
+
+    /// The company book's "Track mileage" (`0x44493b`): the year's statistic 10 (`0x43ad60`
+    /// live: `(single + 2 * double) * 10` track cells), divided by 100 in a game with the
+    /// expansion industry set (`0x5704ac`, header `+0x8974`).
+    fn track_mileage(&self, r: &Rec) -> i32 {
+        let miles = (r.i32(CO_TRACK_SINGLE) + 2 * r.i32(CO_TRACK_DOUBLE)) * 10;
+        let set = self.save.header.get(0x8974).copied().unwrap_or(0) != 0;
+        if set { miles / 100 } else { miles }
+    }
+
+    /// The company book's "Public Goodwill" (`0x444b10`): the word of the company's goodwill
+    /// (`0x43eca0` over all territories), LNG `0x553ae4[min(g / 1000, 9)]`, 2489 "Atrocious"
+    /// .. 2498 "Perfect".
+    fn goodwill_word(&self, slot: u32) -> String {
+        let g =
+            rt2_sim::tick::company_goodwill_of(self.save, self.minutes, slot as usize, 0, false);
+        let word = self
+            .data
+            .image
+            .u16(0x0055_3ae4 + 2 * (g / 1000).clamp(0, 9) as u32);
+        self.t(u32::from(word), "")
+    }
+
     /// Salary of manager `i` from the executable's table (finance.md 14.2).
     fn manager_salary(&self, i: i32) -> i32 {
         self.data.image.i32(MANAGER_TABLE + 0x11 * i as u32)
@@ -346,8 +464,17 @@ impl Info<'_> {
         } else {
             manager.push((self.t(116, "Manager"), DASH.to_owned()));
         }
-        let mut left = vec![Block::Facts(chairman), Block::Facts(manager)];
+        let mut left = vec![Block::Facts(chairman)];
+        if d && chair > 0 {
+            left.push(Block::Note(self.board_view(slot, &r, chair)));
+        }
+        left.push(Block::Facts(manager));
         if d && (0..40).contains(&mgr) {
+            let bonuses = self.manager_bonuses(mgr);
+            if !bonuses.is_empty() {
+                left.push(Block::Note(self.t(109, "Management Bonuses")));
+                left.push(Block::Facts(bonuses));
+            }
             left.push(Block::Note(self.t(1457 + 2 * mgr as u32, "")));
         }
         let year = |i: usize| co.cats[..i].iter().sum::<f64>();
@@ -392,6 +519,10 @@ impl Info<'_> {
                 cell(int(i64::from(r.i32(CO_TRACK_ALL)))),
             ),
             (
+                self.t(214, "Track mileage"),
+                cell(int(i64::from(self.track_mileage(&r)))),
+            ),
+            (
                 self.a("Average speed"),
                 cell(self.af("%1 mph", &[speed.to_string()])),
             ),
@@ -404,6 +535,10 @@ impl Info<'_> {
                 )),
             ),
             (self.a("Goodwill"), cell(format!("{}", r.i32(CO_GOODWILL)))),
+            (
+                self.t(2365, "Public Goodwill"),
+                cell(self.goodwill_word(slot)),
+            ),
         ];
         Page {
             title: self.company_name(slot),
