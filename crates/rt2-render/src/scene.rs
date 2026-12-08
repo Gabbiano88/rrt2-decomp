@@ -10,7 +10,7 @@ use rt2_formats::terrain::{GameRng, TerrainGrid, TileBytes, WATER_CLASS, tables}
 use crate::assets::{GameAssets, LoadedBank, NATURAL_SHADE, RgbaImage};
 use crate::atlas::{Atlas, bake_atlas};
 use crate::ground_map::{cell_look, tile_hash, track_record};
-use crate::mesh::{TerrainMesh, TileLook, height_scale, surface_elevation};
+use crate::mesh::{TerrainMesh, TileLook, TrackLook, height_scale, surface_elevation};
 use crate::textures::{TRACK_DOUBLE_BASE, TerrainTextures};
 
 /// Resolves the `BankKind::Station` stem for a station of `size` (0..3), `orient` (0..8) and
@@ -474,11 +474,24 @@ impl Scene {
             .iter()
             .map(|c| tables().class_of_id(c.id()) == WATER_CLASS)
             .collect();
+        let fragments = save.map(|s| track_fragments(map, s));
         let mut looks = Vec::with_capacity(map.tiles.len());
         for y in 0..map.height {
             for x in 0..map.width {
                 let t = map.tile(x, y);
-                let track = save.and_then(|s| track_layer(s, t.track_id));
+                let own = save.and_then(|s| track_layer(s, t.track_id));
+                let f = fragments
+                    .as_ref()
+                    .map_or(TileFragments::default(), |f| f[y * map.width + x]);
+                let track = TrackLook {
+                    own: own.map(|(layer, _)| layer),
+                    own_double: own.is_some_and(|(_, d)| d),
+                    corners: [
+                        corner_record(f.corners[0]).map(u16::from),
+                        corner_record(f.corners[1]).map(|r| r as u16 + TRACK_DOUBLE_BASE as u16),
+                    ],
+                    slivers: if t.track_id != 0 { f.corners[1] } else { 0 },
+                };
                 let l = cell_look(grid.cell(x, y));
                 looks.push(TileLook {
                     ground: l.ground.map(|g| g.min(ground_layers.saturating_sub(1))),
@@ -536,15 +549,127 @@ pub fn build_grid(map: &Map) -> TerrainGrid {
 
 /// Track-stack layer for a tile's `track_id`: the piece's edge mask (`+0`) picks the record, bit 0
 /// of `+0x23` selects double track (`terrain-track.md` 1.3, `sprite-catalog.md` 4.2).
-fn track_layer(save: &Save, track_id: u8) -> Option<u16> {
+fn track_layer(save: &Save, track_id: u8) -> Option<(u16, bool)> {
     if track_id == 0 {
         return None;
     }
     let piece = save.track_pieces.get(track_id as usize)?;
     let mask = *piece.data.first()?;
     let record = track_record(mask)? as usize;
-    let double = piece.data.get(0x23).is_some_and(|b| b & 1 != 0);
-    Some((record + if double { TRACK_DOUBLE_BASE } else { 0 }) as u16)
+    let double = piece_is_double(save, track_id);
+    Some((
+        (record + if double { TRACK_DOUBLE_BASE } else { 0 }) as u16,
+        double,
+    ))
+}
+
+fn piece_is_double(save: &Save, track_id: u8) -> bool {
+    save.track_pieces
+        .get(track_id as usize)
+        .and_then(|p| p.data.get(0x23))
+        .is_some_and(|b| b & 1 != 0)
+}
+
+/// Corner fragments a tile gets from its neighbours' diagonal track, single then double.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+struct TileFragments {
+    /// Corner bits (`0x1` = the `+x -y` corner, `0x2` = `+x +y`, `0x4` = `-x +y`, `0x8` = `-x -y`).
+    corners: [u8; 2],
+}
+
+/// Mask-bit order of the track edge mask: `(dx, dy)` of each of the eight neighbours, north first.
+const STEP8: [(i32, i32); 8] = [
+    (0, -1),
+    (1, -1),
+    (1, 0),
+    (1, 1),
+    (0, 1),
+    (-1, 1),
+    (-1, 0),
+    (-1, -1),
+];
+
+fn corner_bit(dx: i32, dy: i32) -> u8 {
+    match (dx, dy) {
+        (1, -1) => 0x1,
+        (1, 1) => 0x2,
+        (-1, 1) => 0x4,
+        _ => 0x8,
+    }
+}
+
+/// A diagonal track edge runs across the corner of the two tiles beside it, and the original draws
+/// the rails there too: for each diagonal bit of a piece's mask, the neighbour along x and the
+/// neighbour along y each get the corner the track passes (of the piece's kind, single or double).
+/// A tile's fragment of a kind is drawn only if some track spilling onto it of that kind is on an
+/// ordinary tile (not a bridge tile, tile byte 2 bit 7, nor a viaduct tile, byte 3 bit 6).
+fn track_fragments(map: &Map, save: &Save) -> Vec<TileFragments> {
+    let (w, h) = (map.width as i32, map.height as i32);
+    let mut out = vec![TileFragments::default(); map.tiles.len()];
+    let mut plain = vec![[false; 2]; map.tiles.len()];
+    for y in 0..h {
+        for x in 0..w {
+            let t = map.tile(x as usize, y as usize);
+            if t.track_id == 0 {
+                continue;
+            }
+            let ordinary = t.flags2 & 0x80 == 0 && t.trees & 0x40 == 0;
+            let Some(mask) = save
+                .track_pieces
+                .get(t.track_id as usize)
+                .and_then(|p| p.data.first().copied())
+            else {
+                continue;
+            };
+            let d = piece_is_double(save, t.track_id) as usize;
+            for (bit, &(dx, dy)) in STEP8.iter().enumerate() {
+                if mask >> bit & 1 == 0 || dx == 0 || dy == 0 {
+                    continue;
+                }
+                for (nx, ny, c) in [
+                    (x + dx, y, corner_bit(-dx, dy)),
+                    (x, y + dy, corner_bit(dx, -dy)),
+                ] {
+                    if (0..w).contains(&nx) && (0..h).contains(&ny) {
+                        let i = (ny * w + nx) as usize;
+                        out[i].corners[d] |= c;
+                        plain[i][d] |= ordinary;
+                    }
+                }
+            }
+        }
+    }
+    for (f, p) in out.iter_mut().zip(plain) {
+        for d in 0..2 {
+            if !p[d] {
+                f.corners[d] = 0;
+            }
+        }
+    }
+    out
+}
+
+/// Record of the corner fragment for a set of corner bits (the same in `tracks.imb` and
+/// `trackd.imb`).
+fn corner_record(c: u8) -> Option<u8> {
+    Some(match c {
+        0x1 => 14,
+        0x3 => 15,
+        0x5 => 16,
+        0x7 => 17,
+        0xF => 18,
+        0x8 => 33,
+        0x9 => 34,
+        0xA => 35,
+        0xB => 36,
+        0x4 => 47,
+        0xC => 48,
+        0xD => 49,
+        0x2 => 60,
+        0x6 => 61,
+        0xE => 62,
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

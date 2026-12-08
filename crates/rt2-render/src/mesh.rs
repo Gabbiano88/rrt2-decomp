@@ -43,12 +43,42 @@ pub struct TileLook {
     pub ground: Option<u16>,
     /// Layer in the ocean stack (variant 0..4); the shader adds the animation frame.
     pub water: Option<u16>,
-    /// Layer in the track stack.
-    pub track: Option<u16>,
+    /// Track drawn on the tile.
+    pub track: TrackLook,
     /// Quarter turns applied to the ground texture.
     pub turns: u8,
     /// Overlay codes drawn over the ground (`ground_map::overlay_code`), first = on top.
     pub overlays: [u32; 4],
+}
+
+/// The track layers of a tile, drawn bottom to top: the single corner fragment, the tile's own
+/// piece if single, the double corner fragment, the own piece if double, then the double-rail
+/// slivers (`trackd` records 65-68), one per double corner bit, on a tile with track of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TrackLook {
+    /// Layer of the tile's own piece in the track stack.
+    pub own: Option<u16>,
+    pub own_double: bool,
+    /// Corner fragment layers from neighbouring diagonal track, single then double.
+    pub corners: [Option<u16>; 2],
+    /// Double corner bits that get a sliver.
+    pub slivers: u8,
+}
+
+impl TrackLook {
+    /// Packed for the shader: own layer (bits 0-7), single fragment (8-15), double fragment
+    /// (16-23), 0xff = none; slivers (24-27); bit 28 = own piece is double. [`NO_LAYER`] = no track.
+    pub fn packed(&self) -> u32 {
+        let b = |l: Option<u16>| l.map_or(0xff, |l| u32::from(l.min(0xfe)));
+        if self.own.is_none() && self.corners == [None, None] {
+            return NO_LAYER;
+        }
+        b(self.own)
+            | b(self.corners[0]) << 8
+            | b(self.corners[1]) << 16
+            | u32::from(self.slivers & 0xf) << 24
+            | u32::from(self.own_double) << 28
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -118,7 +148,7 @@ impl TerrainMesh {
                 let layers = [
                     layer(look.ground),
                     layer(look.water),
-                    layer(look.track),
+                    look.track.packed(),
                     look.turns as u32 & 3,
                 ];
                 let corners = [(tx, ty), (tx + 1, ty), (tx, ty + 1), (tx + 1, ty + 1)];
@@ -189,7 +219,7 @@ mod tests {
             TileLook {
                 ground: Some(5),
                 water: None,
-                track: None,
+                track: TrackLook::default(),
                 turns: 1,
                 overlays: [NO_LAYER; 4],
             };

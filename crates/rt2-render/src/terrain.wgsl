@@ -21,6 +21,8 @@ struct Uniforms {
 @group(1) @binding(5) var beach_tex: texture_2d_array<f32>;
 
 const NO_LAYER: u32 = 0xffffffffu;
+// Layer of trackd record 65 (textures.rs TRACK_DOUBLE_BASE + 65): the double-rail slivers 65-68.
+const TRACK_SLIVER: u32 = 130u;
 
 struct VsIn {
     @location(0) position: vec3<f32>,
@@ -115,7 +117,16 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let t_layers = textureNumLayers(track_tex);
     let ground = textureSample(ground_tex, samp, rotate_uv(in.uv, in.layers.w), clamp_layer(in.layers.x, g_layers));
     let ocean = textureSample(ocean_tex, samp, in.uv, clamp_layer(in.layers.y + u.water_frame * 4u, o_layers));
-    let track = textureSample(track_tex, samp, in.uv, clamp_layer(in.layers.z, t_layers));
+    // Track word: own piece, single fragment, double fragment (8 bits each, 0xff = none),
+    // sliver corner bits, own-is-double bit (mesh.rs TrackLook::packed).
+    let tw = in.layers.z;
+    let own = textureSample(track_tex, samp, in.uv, clamp_layer(tw & 0xffu, t_layers));
+    let frag_s = textureSample(track_tex, samp, in.uv, clamp_layer((tw >> 8u) & 0xffu, t_layers));
+    let frag_d = textureSample(track_tex, samp, in.uv, clamp_layer((tw >> 16u) & 0xffu, t_layers));
+    var sliver: array<vec4<f32>, 4>;
+    for (var k = 0u; k < 4u; k = k + 1u) {
+        sliver[k] = textureSample(track_tex, samp, in.uv, clamp_layer(TRACK_SLIVER + k, t_layers));
+    }
 
     // Premultiplied, gamma-encoded colours composited like the original: water, ground, track.
     var rgb = vec3<f32>(0.05, 0.1, 0.2);
@@ -132,8 +143,25 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let o = overlay_sample(in.overlays[k], in.uv, ddx, ddy);
         rgb = o.rgb + (1.0 - o.a) * rgb;
     }
-    if in.layers.z != NO_LAYER {
-        rgb = track.rgb + (1.0 - track.a) * rgb;
+    if tw != NO_LAYER {
+        let own_double = (tw >> 28u) & 1u;
+        if ((tw >> 8u) & 0xffu) != 0xffu {
+            rgb = frag_s.rgb + (1.0 - frag_s.a) * rgb;
+        }
+        if (tw & 0xffu) != 0xffu && own_double == 0u {
+            rgb = own.rgb + (1.0 - own.a) * rgb;
+        }
+        if ((tw >> 16u) & 0xffu) != 0xffu {
+            rgb = frag_d.rgb + (1.0 - frag_d.a) * rgb;
+        }
+        if (tw & 0xffu) != 0xffu && own_double == 1u {
+            rgb = own.rgb + (1.0 - own.a) * rgb;
+        }
+        for (var k = 0u; k < 4u; k = k + 1u) {
+            if ((tw >> (24u + k)) & 1u) == 1u {
+                rgb = sliver[k].rgb + (1.0 - sliver[k].a) * rgb;
+            }
+        }
     }
 
     // Soft relief shading: flat ground is unchanged, slopes facing the light get brighter.
