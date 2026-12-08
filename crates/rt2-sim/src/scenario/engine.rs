@@ -741,6 +741,22 @@ pub fn number_text(x: f64, limit: usize) -> String {
     number_text(x * 1e-6, 999) + "M"
 }
 
+/// `0x475980(x, mode 3)` (`x >= 0`), one decimal: the whole part truncated, then the tenth
+/// `ftol((x - whole + 0.05) * 10)` capped at 9, as `"%s.%01d"`. It does not round to the nearest
+/// tenth: 1.97 gives `"1.9"`, because the tenth comes out as 10 and is capped.
+pub fn tenths_text(x: f64) -> String {
+    let whole = crate::fp::ftol(x);
+    let tenth = crate::fp::ftol((x - f64::from(whole) + 0.05) * 10.0).min(9);
+    // The whole part is the value itself in mode 1 with a limit of 10 characters.
+    format!("{}.{}", number_text(x, 10), tenth.unsigned_abs())
+}
+
+/// `0x475980(x, mode 5)`: a fraction as a percentage, `x * 1.00001 * 100` in mode 3 plus `"%"`.
+/// The train screen's breakdown chance uses it (`0x4d4d32`): 0.01997 shows `"1.9%"`.
+pub fn percent_text(fraction: f64) -> String {
+    tenths_text(fraction * 1.00001 * 100.0) + "%"
+}
+
 /// Extracts a NUL-terminated Latin-1 string from a byte slice.
 pub fn c_string(raw: &[u8]) -> String {
     let end = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
@@ -860,4 +876,34 @@ pub fn substitute_rule_text(save: &rt2_formats::map::Save, rule: &Rule, text: &s
         if value != 0 { "True" } else { "False" }.to_string(),
     );
     s
+}
+
+#[cfg(test)]
+mod format_tests {
+    use super::*;
+
+    #[test]
+    fn one_decimal_caps_the_tenth_instead_of_rounding_up() {
+        assert_eq!(tenths_text(2.0347), "2.0");
+        assert_eq!(tenths_text(1.7339), "1.7");
+        assert_eq!(tenths_text(1.96), "1.9");
+        assert_eq!(tenths_text(1.94), "1.9");
+        assert_eq!(tenths_text(1.93), "1.9");
+        assert_eq!(tenths_text(1.92), "1.9");
+        assert_eq!(tenths_text(1.84), "1.8");
+        assert_eq!(tenths_text(1234.5), "1,234.5");
+    }
+
+    #[test]
+    fn percentages_of_the_train_screen() {
+        // night2ex's four CSX trains as the original's train screen shows them.
+        for (fraction, shown) in [
+            (0.020347, "2.0%"),
+            (0.019966, "1.9%"),
+            (0.017339, "1.7%"),
+            (0.011122, "1.1%"),
+        ] {
+            assert_eq!(percent_text(fraction), shown);
+        }
+    }
 }

@@ -1073,6 +1073,29 @@ impl<'a> Info<'a> {
                 },
             ),
         ];
+        if d {
+            // The original's train panel (`0x4d4d32`): `0x4cf030` at the engine's top speed, shown by
+            // the number formatter's percent mode. Text 2702 ("per year") or, in a day-scale game
+            // (header flag `0x86FF`), 3411 ("per day"); its "%1" is the value column here.
+            let (id, fb) = if self.save.header.get(0x86FF).copied().unwrap_or(0) != 0 {
+                (3411, "Breakdown chance per day:  %1")
+            } else {
+                (2702, "Breakdown chance per year:  %1")
+            };
+            let text = self.t(id, fb);
+            let label = text.split(':').next().unwrap_or(&text).trim().to_owned();
+            let year = u16::try_from(self.year).unwrap_or(0);
+            let chance = rt2_sim::trainstep::motion::train_breakdown_chance_from_save(
+                self.save,
+                self.data,
+                slot as i32,
+                year,
+            );
+            facts.push((
+                label,
+                rt2_sim::scenario::engine::percent_text(f64::from(chance)),
+            ));
+        }
         if d && rr.u8(0xed) != 0 {
             facts.push((self.a("Condition"), self.a("broken down")));
         }

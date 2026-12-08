@@ -4,6 +4,8 @@ Entry format: `- <Kind>: text`, where Kind is Feature, Improved, Change, Fix, Do
 
 ## Unreleased
 
+- Feature: the train screen shows the breakdown chance per year (per day in day-scale games) as the original's train panel does, through a port of the number formatter's one-decimal and percent modes (`0x475980` modes 3 and 5), which truncate the whole part and cap the tenth at 9 (1.997 % shows "1.9%").
+
 ## v0.6.0 — 2026-11-19
 
 - Feature: automatic demand-matched car pre-fill when adding stops in `TrainEdit`, plus live YTD train profit (`+0xfd`), class/speed/cars in the main window's Trains tab, and an expand/collapse toggle (`mwexpand`) on the center box.
