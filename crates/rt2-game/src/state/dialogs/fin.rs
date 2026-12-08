@@ -15,6 +15,7 @@ use rt2_ui::{Kind, Ui, game_font};
 use super::super::{AppState, Screen};
 use super::{Act, Dialog, E_TEXT, Message, at};
 use crate::info::money;
+use rt2_sim::scenario::engine::{number_text, whole_percent_text};
 use crate::text::{id as lng, subst};
 
 pub(in crate::state) const A_FIN_OK: u32 = 6000;
@@ -528,7 +529,8 @@ impl AppState {
         Some(match d {
             FinDlg::Bond { company } => {
                 let q = w.fin_bond_quote(*company)?;
-                let year = i32::from(w.date().year) + q.term;
+                // The original's window (`0x448250`): the amount in thousands (`0x475da0`
+                // style 1), the rate and the fee as whole percentages; no maturity line.
                 View {
                     title: self.cname(*company),
                     lines: vec![
@@ -537,14 +539,18 @@ impl AppState {
                         format!(
                             "{}: {}",
                             t.get(292, "Amount"),
-                            money(f64::from(q.principal))
+                            money_thousands(f64::from(q.principal))
                         ),
                         format!(
-                            "{}: {:.1}%",
+                            "{}: {}",
                             t.get(60, "Interest Rate"),
-                            f64::from(q.rate) * 100.0
+                            whole_percent_text(f64::from(q.rate))
                         ),
-                        format!("{}: {year}", t.get(58, "Year Matures")),
+                        format!(
+                            "{}: {}",
+                            t.get(282, "Underwriting Fees"),
+                            whole_percent_text(f64::from(q.fee_rate))
+                        ),
                         String::new(),
                         clean(&t.get(121, "Go ahead and issue the bond?")),
                     ],
@@ -562,9 +568,9 @@ impl AppState {
                         format!("{}: {}", t.get(280, "Shares"), int(i64::from(q.lot))),
                         format!("{}: {}", t.get(281, "Price"), money(f64::from(q.price))),
                         format!(
-                            "{}: {:.1}%",
+                            "{}: {}",
                             t.get(282, "Underwriting Fees"),
-                            f64::from(q.fee_rate) * 100.0
+                            whole_percent_text(f64::from(q.fee_rate))
                         ),
                         format!(
                             "{}: {}",
@@ -590,14 +596,14 @@ impl AppState {
                         format!("{}: {}", t.get(280, "Shares"), int(i64::from(q.lot))),
                         format!("{}: {}", t.get(281, "Price"), money(f64::from(q.price))),
                         format!(
-                            "{}: {:.1}%",
+                            "{}: {}",
                             t.get(286, "Brokerage Fees"),
-                            f64::from(q.fee_rate) * 100.0
+                            whole_percent_text(f64::from(q.fee_rate))
                         ),
                         format!(
                             "{}: {}",
                             t.get(287, "Total Cost"),
-                            money(f64::from(q.gross) + f64::from(q.fee))
+                            money(f64::from(buyback_cost(&q)))
                         ),
                         String::new(),
                         clean(&t.get(120, "Go ahead and buy back the stock?")),
@@ -1567,5 +1573,53 @@ trait AfPair {
 impl AfPair for crate::text::Texts {
     fn af_pair(&self, english: &str, a: usize, b: usize) -> String {
         self.af(english, &[a.to_string(), b.to_string()])
+    }
+}
+
+/// `0x475da0` style 1 with width 11 (the bond window's amount): `"$"`, then the thousands and
+/// `"K"` (cut), or the millions and `"M"` when that is longer than the width allows.
+fn money_thousands(v: f64) -> String {
+    let neg = v < 0.0;
+    let a = v.abs();
+    let mut s = number_text(a * 0.001, 999) + "K";
+    if s.len() > 11 - usize::from(neg) - 1 {
+        s = number_text(a * 1e-6, 999) + "M";
+    }
+    format!("{}${s}", if neg { "-" } else { "" })
+}
+
+/// The buy-back window's total cost (`0x447d98` on): shares x price x (1 + the brokerage
+/// fee), to the nearest $1,000 (`ftol((cost + 500) * 0.001) * 1000`, `0x447f61`).
+fn buyback_cost(q: &rt2_sim::fincmd::BuybackQuote) -> i32 {
+    let cost = f64::from(q.lot) * f64::from(q.price) * (1.0 + f64::from(q.fee_rate));
+    rt2_sim::fp::ftol((cost + 500.0) * 0.001) * 1000
+}
+
+#[cfg(test)]
+mod offer_tests {
+    use super::{buyback_cost, money_thousands};
+    use rt2_sim::fincmd::BuybackQuote;
+
+    #[test]
+    fn the_bond_amount_is_in_thousands() {
+        assert_eq!(money_thousands(500_000.0), "$500K");
+        assert_eq!(money_thousands(-1_500.0), "-$1K");
+        assert_eq!(money_thousands(12_345_678_901.0), "$12,345M");
+    }
+
+    #[test]
+    fn the_buyback_cost_is_rounded_to_a_thousand() {
+        // Heartland 75' Claude, CSX: 1,000 shares at $91 plus 3% ($93,730) shows $94,000.
+        let q = |lot, price| BuybackQuote {
+            lot,
+            price,
+            fee_rate: 0.03,
+            gross: lot * price,
+            fee: 0,
+            refused: None,
+        };
+        assert_eq!(buyback_cost(&q(1000, 91)), 94_000);
+        assert_eq!(buyback_cost(&q(1000, 10)), 10_000);
+        assert_eq!(buyback_cost(&q(1000, 15)), 15_000);
     }
 }

@@ -2055,6 +2055,7 @@ impl SimState {
             principal: 500_000,
             term: 30,
             rate,
+            fee_rate: 0.02,
             rating: ftol(co.credit_rating(&ctx, 0)),
             min_rating: MIN_BOND_RATING as i32,
             bonds: co.bonds.len(),

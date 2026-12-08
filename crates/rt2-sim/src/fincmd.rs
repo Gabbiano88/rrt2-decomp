@@ -429,6 +429,8 @@ pub struct BondQuote {
     pub term: i32,
     /// `prime + (10 - rating(principal)) * 1%` (`0x4392e0`).
     pub rate: f32,
+    /// Underwriting fee rate the window shows (`0x4484c8`, the constant 0.02 as "2%").
+    pub fee_rate: f32,
     /// Credit rating level 0..=10 (0 = F, 10 = AAA) now, and the minimum to issue.
     pub rating: i32,
     pub min_rating: i32,
