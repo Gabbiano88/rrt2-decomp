@@ -9,7 +9,7 @@ use std::ops::Range;
 use std::path::Path;
 
 use rt2_formats::lad::{FLAG_PALETTE, Lad};
-use rt2_formats::palette::{PaletteBank, palette_name, rgb555};
+use rt2_formats::palette::{PaletteBank, palette_name};
 use rt2_formats::pk2::{Pk2, name_hash};
 
 /// Archives in precedence order, first wins (`rt2-sprite` uses the same order: a patch archive
@@ -162,9 +162,8 @@ impl<'a> LoadedBank<'a> {
             std::array::from_fn(|i| (i as u16 >> 3) * 0x421)
         };
         let mut rgba = Vec::with_capacity(px.indices.len() * 4);
-        for (&i, &opaque) in px.indices.iter().zip(&px.opaque) {
-            let [r, g, b] = rgb555(palette[i as usize]);
-            rgba.extend([r, g, b, if opaque && i != 0 { 255 } else { 0 }]);
+        for k in 0..px.indices.len() {
+            rgba.extend(px.rgba_at(k, &palette, true));
         }
         Some(RgbaImage {
             width: px.width,

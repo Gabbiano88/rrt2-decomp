@@ -4,6 +4,7 @@ Entry format: `- <Kind>: text`, where Kind is Feature, Improved, Change, Fix, Do
 
 ## Unreleased
 
+- Fix: the sprite decoder reads RLE shadow runs (0x80-0x9F, no pixel data) and translucent runs (0xA0-0xBF, count in the next byte when 0) instead of taking them as literal runs, which shifted the rest of the row (logos with drop shadows came out garbled)
 ## v0.6.0 — 2026-11-19
 
 - Feature: automatic demand-matched car pre-fill when adding stops in `TrainEdit`, plus live YTD train profit (`+0xfd`), class/speed/cars in the main window's Trains tab, and an expand/collapse toggle (`mwexpand`) on the center box.

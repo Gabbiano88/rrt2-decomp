@@ -59,7 +59,25 @@ pub struct IndexedImage {
     pub height: usize,
     pub indices: Vec<u8>,
     pub opaque: Vec<bool>,
+    /// Shadow pixels (RLE tokens `0x80..=0x9f`): 0 = none, else the strength level + 1 (1..=4).
+    /// They carry no index and are not `opaque`; the game changes the colour underneath.
+    pub shadow: Vec<u8>,
+    /// Pixels of a translucent run (RLE tokens `0xa0..=0xbf`): drawn blended over what is under
+    /// them; they are also `opaque` and have an index.
+    pub translucent: Vec<bool>,
 }
+
+/// RGBA stand-ins for the game's shadow tables (8-bit mode, 5-bit channels `c` of the colour
+/// underneath): level 0 `max(c - 8, c / 2)` and level 1 `max(c - 4, c / 2)` darken, levels 2
+/// `(120 + 3c) / 8` and 3 `(90 + 3c) / 8` pull towards a grey (`0.375 c + 15` / `+ 11.25`).
+const SHADOW_RGBA: [[u8; 4]; 4] = [
+    [0, 0, 0, 112],
+    [0, 0, 0, 56],
+    [197, 197, 197, 160],
+    [148, 148, 148, 160],
+];
+/// Alpha of a translucent pixel (the 16-bit blend is not modelled).
+const TRANSLUCENT_ALPHA: u8 = 128;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LadGroup<'a> {
@@ -214,6 +232,8 @@ impl LadImage<'_> {
                     height: h,
                     indices: self.data.to_vec(),
                     opaque: vec![true; n],
+                    shadow: vec![0; n],
+                    translucent: vec![false; n],
                 })
             }
             ENC_RLE => Ok(decode_rle(self.data, w, h)),
@@ -222,9 +242,15 @@ impl LadImage<'_> {
     }
 }
 
+/// Row tokens: `0` ends the row; `0x01..=0x7f` n opaque indices follow; `0x80..=0x9f`
+/// (`100l lnnn`) n shadow pixels of level `l`, no data, n in the next byte when `nnn == 0`;
+/// `0xa0..=0xbf` (`101n nnnn`) n translucent indices follow, n in the next byte when 0;
+/// `0xc0..` skip `t - 0xc0` transparent pixels.
 fn decode_rle(data: &[u8], w: usize, h: usize) -> IndexedImage {
     let mut indices = vec![0u8; w * h];
     let mut opaque = vec![false; w * h];
+    let mut shadow = vec![0u8; w * h];
+    let mut translucent = vec![false; w * h];
     let (mut i, mut y) = (0, 0);
     while i < data.len() && y < h {
         let mut len = data[i] as usize;
@@ -243,18 +269,42 @@ fn decode_rle(data: &[u8], w: usize, h: usize) -> IndexedImage {
         let row = &data[(i + hdr).min(data.len())..(i + len).min(data.len())];
         i += len;
         let (mut j, mut x) = (0, 0);
+        let count = |j: &mut usize, n: usize| -> usize {
+            if n != 0 {
+                return n;
+            }
+            let c = row.get(*j).copied().unwrap_or(0) as usize;
+            *j += 1;
+            c
+        };
         while j < row.len() {
             let t = row[j];
             j += 1;
             match t {
                 0 => break,
                 0xc0.. => x += (t - 0xc0) as usize,
-                n => {
+                0x80..=0x9f => {
+                    let n = count(&mut j, (t & 7) as usize);
+                    for _ in 0..n {
+                        if x < w {
+                            shadow[y * w + x] = ((t >> 3) & 3) + 1;
+                        }
+                        x += 1;
+                    }
+                }
+                _ => {
+                    let see_through = t >= 0xa0;
+                    let n = if see_through {
+                        count(&mut j, (t & 0x1f) as usize)
+                    } else {
+                        t as usize
+                    };
                     for _ in 0..n {
                         let Some(&v) = row.get(j) else { break };
                         if x < w {
                             indices[y * w + x] = v;
                             opaque[y * w + x] = true;
+                            translucent[y * w + x] = see_through;
                         }
                         j += 1;
                         x += 1;
@@ -269,16 +319,38 @@ fn decode_rle(data: &[u8], w: usize, h: usize) -> IndexedImage {
         height: h,
         indices,
         opaque,
+        shadow,
+        translucent,
     }
 }
 
 impl IndexedImage {
+    /// RGBA8 of pixel `k`: opaque pixels from the palette, translucent ones half covering,
+    /// shadow pixels as [`SHADOW_RGBA`], the rest transparent. `zero_clear` also clears index 0.
+    pub fn rgba_at(&self, k: usize, palette: &[u16; 256], zero_clear: bool) -> [u8; 4] {
+        if self.opaque[k] {
+            let i = self.indices[k];
+            let [r, g, b] = rgb555(palette[i as usize]);
+            let a = if zero_clear && i == 0 {
+                0
+            } else if self.translucent.get(k).copied().unwrap_or(false) {
+                TRANSLUCENT_ALPHA
+            } else {
+                255
+            };
+            return [r, g, b, a];
+        }
+        match self.shadow.get(k).copied().unwrap_or(0) {
+            0 => [0, 0, 0, 0],
+            l => SHADOW_RGBA[usize::from(l - 1)],
+        }
+    }
+
     /// RGBA8 (row-major) using an XRGB1555 palette; transparent pixels get alpha 0.
     pub fn to_rgba(&self, palette: &[u16; 256]) -> Vec<u8> {
         let mut out = Vec::with_capacity(self.indices.len() * 4);
-        for (&i, &op) in self.indices.iter().zip(&self.opaque) {
-            let [r, g, b] = rgb555(palette[i as usize]);
-            out.extend([r, g, b, if op { 255 } else { 0 }]);
+        for k in 0..self.indices.len() {
+            out.extend(self.rgba_at(k, palette, false));
         }
         out
     }
@@ -384,6 +456,40 @@ mod tests {
         .unwrap();
         assert_eq!(img.indices[291], 42);
         assert!(img.opaque[291] && !img.opaque[290]);
+    }
+
+    #[test]
+    fn shadow_and_translucent_runs() {
+        // One 9-pixel row: 2 shadow (level 0), 2 translucent (5, 6), a literal 7, then 3 shadow
+        // of level 1 with the count in the next byte, then the end.
+        let row = [0x82, 0xa2, 5, 6, 0x01, 7, 0x88, 3, 0x00];
+        let mut data = vec![(row.len() + 1) as u8];
+        data.extend(row);
+        data.push(0xc0);
+        let img = LadImage {
+            flags: 0x2a,
+            encoding: ENC_RLE,
+            x: 0,
+            y: 0,
+            width: 9,
+            height: 1,
+            data: &data,
+        }
+        .decode()
+        .unwrap();
+        assert_eq!(img.shadow, [1, 1, 0, 0, 0, 2, 2, 2, 0]);
+        assert_eq!(img.indices[2..5], [5, 6, 7]);
+        assert_eq!(
+            img.opaque,
+            [false, false, true, true, true, false, false, false, false]
+        );
+        assert_eq!(img.translucent[2..5], [true, true, false]);
+        let mut pal = [0u16; 256];
+        pal[7] = 0x7c00;
+        let rgba = img.to_rgba(&pal);
+        assert_eq!(rgba[16..20], [255, 0, 0, 255]);
+        assert_eq!(rgba[0..4], SHADOW_RGBA[0]);
+        assert_eq!(rgba[11], TRANSLUCENT_ALPHA);
     }
 
     #[test]
