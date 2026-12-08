@@ -23,7 +23,7 @@ pub(super) const GRAPH_DEFAULT: [bool; 6] = [true, false, false, true, false, fa
 
 const INK: Color = Color::rgb(0x24, 0x1c, 0x12);
 /// The links' olive (Previous / Next).
-const LINK: Color = Color::rgb(0x6e, 0x64, 0x1e);
+const LINK: Color = Color::rgb(0x5a, 0x50, 0x10);
 
 /// Line colours of the six rows (`0x550050`, three 5-bit channels each).
 const LINE_RGB5: [[u8; 3]; 6] = [
@@ -174,7 +174,7 @@ impl AppState {
         let at = |x: f32, y: f32, w: f32, h: f32| {
             Layout::at(Anchor::TopLeft, w * s, h * s).offset((pad_x + x) * s, (pad_y + y) * s)
         };
-        let size = (15.0 * s).round().max(9.0);
+        let size = (16.5 * s).round().max(9.0);
         self.view_heading_and_logos(ui, root, &page, logo, &at, size, s);
 
         // Headings (`0x4f3180` style 4: centred on the box's last line, underlined).
@@ -187,12 +187,13 @@ impl AppState {
         for (id, fb, x, w, _) in heads {
             let text = self.texts.get(id, fb);
             let words: Vec<&str> = text.split_whitespace().collect();
-            let lines: Vec<String> = if script_width(&text, size) <= w * s || words.len() < 2 {
-                vec![text.clone()]
-            } else {
-                let cut = words.len() / 2;
-                vec![words[..cut].join(" "), words[cut..].join(" ")]
-            };
+            let lines: Vec<String> =
+                if text.chars().count() as f32 * size * 0.55 <= w * s || words.len() < 2 {
+                    vec![text.clone()]
+                } else {
+                    let cut = words.len() / 2;
+                    vec![words[..cut].join(" "), words[cut..].join(" ")]
+                };
             let line_h = 19.0;
             let mut y = 60.0 + 30.0 - line_h * lines.len() as f32;
             for l in &lines {
@@ -242,10 +243,10 @@ impl AppState {
             let (y, portrait) = if k < named {
                 (97.0 + 40.0 * k as f32, holders.get(k).copied().flatten())
             } else {
-                (215.0, Some(0))
+                (217.0, Some(0))
             };
             if let Some(sprite) =
-                portrait.and_then(|p| self.icons.brand.portraits.get(p).copied().flatten())
+                portrait.and_then(|p| self.icons.brand.small_portraits.get(p).copied().flatten())
             {
                 ui.add(
                     root,
@@ -253,16 +254,20 @@ impl AppState {
                         sprite,
                         fit: Fit::Contain,
                     },
-                    at(321.0, y + 2.0, 32.0, 34.0),
+                    // Centred in the 40 x 40 box at (317, y - 2).
+                    at(323.0, y + 1.5, 28.0, 33.0),
                 );
             }
             let name = r.first().cloned().unwrap_or_default();
             let shares = r.get(1).cloned().unwrap_or_default();
             if k < named {
+                // Wrapped names are top-aligned in the UI kit; one line is centred in the box.
+                let one_line = script_width(&name, size) <= 135.0 * s;
+                let (ny, nh) = if one_line { (y, 36.0) } else { (y + 1.0, 36.0) };
                 ui.add(
                     root,
-                    label(name, size, INK, Align::Left, true),
-                    at(357.0, y, 135.0, 36.0),
+                    label(name, size, INK, Align::Left, !one_line),
+                    at(357.0, ny, 135.0, nh),
                 );
                 ui.add(
                     root,
@@ -342,15 +347,16 @@ impl AppState {
             label(page.title.clone(), size, INK, Align::Center, false),
             at(190.0, 10.0, 197.0, 30.0),
         );
-        if let Some(sprite) = self.icons.brand.logos.get(logo).copied().flatten() {
-            for x in [140.0, 397.0] {
+        if let Some(sprite) = self.icons.brand.small_logos.get(logo).copied().flatten() {
+            // Centred in 40 x 40 boxes at (140, 5) and (396, 5).
+            for x in [143.0, 399.0] {
                 ui.add(
                     root,
                     Kind::Image {
                         sprite,
                         fit: Fit::Contain,
                     },
-                    at(x + 4.0, 7.0, 32.0, 34.0),
+                    at(x, 7.5, 34.0, 35.0),
                 );
             }
         }

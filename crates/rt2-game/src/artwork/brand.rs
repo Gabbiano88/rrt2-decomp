@@ -16,6 +16,18 @@ pub const BRAND_COUNT: usize = 41;
 pub struct BrandArt {
     pub logos: Vec<Option<SpriteId>>,
     pub portraits: Vec<Option<SpriteId>>,
+    /// `clogom14.imb` (41 records of about 34 x 35; global `0x567ac4`): the stock view's logos.
+    pub small_logos: Vec<Option<SpriteId>>,
+    /// `port_14.imb` (41 records of 28 x 33; global `0x567a50`): the stock view's portraits,
+    /// record 0 the silhouette of Other Investors.
+    pub small_portraits: Vec<Option<SpriteId>>,
+}
+
+/// The records of one bank holding a whole family.
+fn bank_family(assets: &GameAssets, b: &mut SkinBuilder, bank: &str) -> Vec<Option<SpriteId>> {
+    (0..BRAND_COUNT)
+        .map(|i| record(assets, bank, i).map(|img| b.add(to_skin_image(&img, 1))))
+        .collect()
 }
 
 fn family(assets: &GameAssets, b: &mut SkinBuilder, prefix: &str) -> Vec<Option<SpriteId>> {
@@ -31,5 +43,7 @@ pub(super) fn load(assets: &GameAssets, b: &mut SkinBuilder) -> BrandArt {
     BrandArt {
         logos: family(assets, b, "brlogo"),
         portraits: family(assets, b, "brplyr"),
+        small_logos: bank_family(assets, b, "clogom14.imb"),
+        small_portraits: bank_family(assets, b, "port_14.imb"),
     }
 }
