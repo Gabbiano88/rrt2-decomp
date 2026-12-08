@@ -1931,7 +1931,7 @@ mod tests {
     fn money_has_thousands_separators_and_a_leading_minus() {
         assert_eq!(crate::info::money(0.0), "$0");
         assert_eq!(crate::info::money(1234567.4), "$1,234,567");
-        assert_eq!(crate::info::money(-9999.6), "-$10,000");
+        assert_eq!(crate::info::money(-9999.6), "-$9,999");
     }
 
     #[test]

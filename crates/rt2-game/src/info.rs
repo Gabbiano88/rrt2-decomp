@@ -104,9 +104,11 @@ pub enum Pick {
 
 // ---- formatting -------------------------------------------------------------------------------
 
-/// `$1,234,567` with a leading minus, like the original's money fields.
+/// `$1,234,567` with a leading minus, like the original's money fields. The original drops the
+/// cents (`0x475da0` formats `|v|` through `0x475980`, which truncates with `ftol`): a book value
+/// per share of 43.67 shows `$43`.
 pub fn money(v: f64) -> String {
-    let n = if v.is_finite() { v.round() as i64 } else { 0 };
+    let n = if v.is_finite() { v.trunc() as i64 } else { 0 };
     let digits = n.unsigned_abs().to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
@@ -1869,7 +1871,7 @@ mod tests {
     fn money_has_thousands_separators_and_a_leading_minus() {
         assert_eq!(money(0.0), "$0");
         assert_eq!(money(1234567.4), "$1,234,567");
-        assert_eq!(money(-9999.6), "-$10,000");
+        assert_eq!(money(-9999.6), "-$9,999");
         assert_eq!(money(f64::NAN), "$0");
     }
 
@@ -1958,6 +1960,15 @@ mod tests {
         assert_eq!(stations.rows[0][0], "Oxford");
         assert!(stations.rows[0][1..].iter().all(|c| c == "-"));
         assert_eq!(info.finance_page(1).title, "Great Western");
+    }
+
+    /// Money drops the cents toward zero, as the original's company book (CSX's book value per
+    /// share of $3,493,896 / 80,000 = 43.67 shows `$43`).
+    #[test]
+    fn money_drops_the_cents() {
+        assert_eq!(money(3_493_896.0 / 80_000.0), "$43");
+        assert_eq!(money(-46_999.99), "-$46,999");
+        assert_eq!(money(1_234_567.0), "$1,234,567");
     }
 
     #[test]
