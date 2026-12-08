@@ -2,7 +2,7 @@
 //! (`stockdtl.imb` + `odbottom.imb`). Falls back to the flat info-panel layout when install art
 //! is absent.
 
-use rt2_ui::{Align, Anchor, Color, Fill, Fit, Kind, Layout, Ui, game_font};
+use rt2_ui::{Align, Anchor, Color, Fill, Fit, Kind, Layout, NodeId, Ui, game_font};
 
 use super::info_ui::{
     A_CLOSE, A_ROW, A_STOCK_BUY, A_STOCK_SELL, Content, InfoScreen, draw_table, font,
@@ -26,17 +26,10 @@ fn at(x: f32, y: f32, w: f32, h: f32) -> Layout {
 }
 
 impl AppState {
-    /// Renders `InfoScreen::Stock` over the `stockdtl.win` 1024x768 artwork.
-    pub(super) fn build_stock_art(
-        &mut self,
-        ui: &mut Ui,
-        content: Option<Content>,
-        first_scroll: usize,
-    ) {
-        let Some(frame) = self.dialog_art.stock.frame else {
-            return;
-        };
-        let art = self.dialog_art.stock.clone();
+    /// Dim backdrop, the `stockdtl.win` 1024x768 frame and the ticker, shared by the stock
+    /// screen's pages; the root node and the scale from the frame's pixels.
+    pub(super) fn stock_frame(&mut self, ui: &mut Ui) -> Option<(NodeId, f32)> {
+        let frame = self.dialog_art.stock.frame?;
         let (cw, ch) = ui.logical_size();
         let s = (cw / 1024.0).min(ch / 768.0);
         let (w, h) = (1024.0 * s, 768.0 * s);
@@ -72,6 +65,20 @@ impl AppState {
             28.0 * s,
             (15.0 * s).max(10.0),
         );
+        Some((root, s))
+    }
+
+    /// Renders `InfoScreen::Stock` over the `stockdtl.win` 1024x768 artwork.
+    pub(super) fn build_stock_art(
+        &mut self,
+        ui: &mut Ui,
+        content: Option<Content>,
+        first_scroll: usize,
+    ) {
+        let art = self.dialog_art.stock.clone();
+        let Some((root, s)) = self.stock_frame(ui) else {
+            return;
+        };
 
         // Clipboard / notepad inset (`Image 1900`: 409, 82, 577, 446).
         let [pad_x, pad_y, pad_w, pad_h] = art.r_pad;
@@ -279,6 +286,16 @@ impl AppState {
             );
         }
 
+        let status = self
+            .texts
+            .a("* = human chairman   Click a row for the company report   Esc: close");
+        self.stock_footer(ui, root, s, status);
+    }
+
+    /// The Personal / Corporate tabs under the notepad, the bottom bar with its status line and
+    /// the OK button.
+    pub(super) fn stock_footer(&mut self, ui: &mut Ui, root: NodeId, s: f32, status: String) {
+        let art = self.dialog_art.stock.clone();
         // Personal / Corporate tab buttons below the notepad (`Bar 1904` & `Bar 1905`).
         let tab_font = font((11.5 * s).max(9.0));
         for (rect, label_t, action, enabled) in [
@@ -323,9 +340,7 @@ impl AppState {
         ui.add(
             root,
             Kind::Label {
-                text: self
-                    .texts
-                    .a("* = human chairman   Click a row for the company report   Esc: close"),
+                text: status,
                 font: font((12.0 * s).max(9.0)),
                 color: TEXT,
                 align: Align::Left,

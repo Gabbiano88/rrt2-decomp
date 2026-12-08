@@ -58,6 +58,7 @@ mod overview;
 mod reports_ui;
 mod saves_ui;
 mod stock_art;
+mod stockview_art;
 mod ticker;
 mod train_panel;
 mod video;
@@ -248,6 +249,8 @@ pub struct AppState {
     sprite_uploads: std::cell::RefCell<Vec<(SpriteId, Vec<u8>)>>,
     station_view_key: std::cell::RefCell<Option<(u8, i32, u32)>>,
     stock_tab: u8,
+    /// Rows drawn on the stock view's graph (`0x579490`).
+    stock_graph: [bool; 6],
     /// The engine whose picture is in the Purchase Train window's reserved sprite.
     buy_view_key: std::cell::RefCell<Option<i32>>,
     pub(crate) texts: Texts,
@@ -351,6 +354,7 @@ impl AppState {
             sprite_uploads: Default::default(),
             station_view_key: Default::default(),
             stock_tab: 0,
+            stock_graph: stockview_art::GRAPH_DEFAULT,
             buy_view_key: Default::default(),
             texts,
             binds,

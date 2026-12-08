@@ -162,6 +162,73 @@ impl Info<'_> {
     }
 }
 
+/// Metric value the original stores for a year the company did not exist (`12343.0`).
+const NOT_FOUNDED: f64 = 12343.0;
+
+/// The graph of the stock screen's company view (`0x4c33e0`): for each of the six per-share rows,
+/// one value a year from `first_year`, `None` where the record has no value.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StockGraph {
+    pub first_year: i32,
+    pub values: [Vec<Option<f64>>; 6],
+}
+
+/// Axis group of each row (`0x4c33e0`'s table on the stack): dollars (price, book value), cents
+/// (revenue, earnings), the dividend on a scale of its own, and the return in percent.
+pub const GRAPH_GROUP: [u8; 6] = [0, 0, 1, 1, 2, 3];
+
+impl Info<'_> {
+    /// The years shown are `min(10, max(2, year - founded + 1))` up to this year; this year's
+    /// values are the live ones (`0x43ad60`), the others the archived metrics `+0x49b6` (k years
+    /// ago, `0x43a160`); the return is drawn times 100.
+    pub fn stock_view_graph(&self, slot: u32) -> Option<StockGraph> {
+        let r = rec(&self.save.companies, slot)?;
+        let s = self.standing(slot, &r);
+        let co = &s.co;
+        let ctx = self.ctx(slot);
+        let n = (ctx.year - co.founded + 1).clamp(2, 10);
+        let first_year = ctx.year - n + 1;
+        let live = |m: usize| -> Option<f64> {
+            match m {
+                0 => s.price.map(f64::from),
+                1..=4 if co.shares > 0 => Some(co.live_metric(&ctx, m)),
+                5 => s.price.map(|p| co.weighted_return(&ctx, f64::from(p))),
+                _ => None,
+            }
+        };
+        let values = std::array::from_fn(|m| {
+            (0..n)
+                .map(|i| {
+                    let k = (n - 1 - i) as usize;
+                    let v = if k == 0 {
+                        live(m)
+                    } else {
+                        co.arch_metrics
+                            .get(k)
+                            .map(|row| row[m])
+                            .filter(|&v| v != NOT_FOUNDED)
+                    };
+                    v.map(|v| if m == 5 { v * 100.0 } else { v })
+                })
+                .collect()
+        });
+        Some(StockGraph { first_year, values })
+    }
+
+    /// Previous and next company of the stock view: the game's company set in order, without
+    /// wrapping (night2ex: the CSX shows only Next, the Nottingham Northern only Previous).
+    pub fn stock_view_neighbours(&self, slot: u32) -> (Option<u32>, Option<u32>) {
+        let set = self.company_set();
+        let Some(i) = set.iter().position(|&c| c as u32 == slot) else {
+            return (None, None);
+        };
+        (
+            i.checked_sub(1).map(|j| set[j] as u32),
+            set.get(i + 1).map(|&c| c as u32),
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

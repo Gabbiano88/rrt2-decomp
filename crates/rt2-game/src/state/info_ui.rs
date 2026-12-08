@@ -874,17 +874,44 @@ impl AppState {
                     })
                     .filter(|&id| id != 0);
                 match id {
-                    Some(id) => self.open_info(InfoScreen::StockView(id)),
+                    Some(id) => {
+                        self.stock_graph = super::stockview_art::GRAPH_DEFAULT;
+                        self.open_info(InfoScreen::StockView(id));
+                    }
                     None => self.info_row(row),
                 }
             }
-            super::stock_art::A_STOCK_TAB_PERSONAL => {
-                self.stock_tab = 0;
+            a if (super::stockview_art::A_STOCK_GRAPH..super::stockview_art::A_STOCK_GRAPH + 6)
+                .contains(&a) =>
+            {
+                let i = (a - super::stockview_art::A_STOCK_GRAPH) as usize;
+                self.stock_graph[i] = !self.stock_graph[i];
                 self.rebuild_ui();
             }
-            super::stock_art::A_STOCK_TAB_CORPORATE => {
-                self.stock_tab = 1;
-                self.rebuild_ui();
+            super::stockview_art::A_STOCK_VIEW_PREV | super::stockview_art::A_STOCK_VIEW_NEXT => {
+                if let Some(InfoScreen::StockView(c)) = self.info_screen() {
+                    let slot = self.resolved_company(c);
+                    let target = self
+                        .with_info(|info| info.stock_view_neighbours(slot))
+                        .and_then(|(p, n)| {
+                            if action == super::stockview_art::A_STOCK_VIEW_PREV {
+                                p
+                            } else {
+                                n
+                            }
+                        });
+                    if let Some(t) = target {
+                        self.open_info(InfoScreen::StockView(t));
+                    }
+                }
+            }
+            super::stock_art::A_STOCK_TAB_PERSONAL | super::stock_art::A_STOCK_TAB_CORPORATE => {
+                self.stock_tab = u8::from(action == super::stock_art::A_STOCK_TAB_CORPORATE);
+                if matches!(self.info_screen(), Some(InfoScreen::StockView(_))) {
+                    self.open_info(InfoScreen::Stock);
+                } else {
+                    self.rebuild_ui();
+                }
             }
             A_INFO_FLEET => {
                 let co = self.player().unwrap_or(0) as u8;
@@ -1066,6 +1093,14 @@ impl AppState {
         if matches!(screen, InfoScreen::Stock) && self.dialog_art.stock.frame.is_some() {
             self.build_stock_art(ui, content, first_scroll);
             return;
+        }
+        if let InfoScreen::StockView(c) = screen
+            && self.dialog_art.stock.frame.is_some()
+        {
+            let slot = self.resolved_company(c);
+            if self.build_stock_view_art(ui, slot, content.as_ref()) {
+                return;
+            }
         }
         let company_nav = matches!(
             screen,
