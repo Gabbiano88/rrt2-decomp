@@ -12,7 +12,7 @@ use rt2_formats::map::Save;
 use super::dialogs::{Act, Dialog, Message};
 use super::{AppState, Screen};
 use crate::buildtools::{self as bt, Rec, Trade};
-use crate::overview::building_cargos;
+use crate::text::subst;
 
 /// The profitability label of LNG 2466..2471 for a rating (`+0x4b`, world-growth.md 2.x).
 pub(super) fn profit_label_index(rating: u16) -> u32 {
@@ -107,7 +107,6 @@ impl AppState {
             ][profit_label_index(b.u16(0x4b)) as usize],
         );
         let price = bt::building_price(data, save, co.unwrap_or(0), building);
-        let (supply, demand) = building_cargos(data, ty, year);
         let mut lines = vec![
             format!("{}: {}", t.a("Ownership"), owner_text),
             format!("{}: {}", t.get(2333, "Profitability"), profit),
@@ -117,21 +116,52 @@ impl AppState {
                 crate::info::money(f64::from(price))
             ),
         ];
-        if !supply.is_empty() {
-            lines.push(format!(
-                "{}: {}",
-                t.get(151, "Supplies"),
-                self.cargo_list(&supply)
-            ));
+        // The original's production section (`0x4e2830` on): "Production:" over the slots that
+        // make a cargo ("Grain: 2 per year", "Wool → Goods"), "Demand:" over those that only
+        // take one; only the slots valid this year with their cargos on this map.
+        let rows = rt2_sim::growth::building_panel_slots(save, data, ty, year);
+        // Day-scale maps (`0x570237`, header `+0x86FF`) read "per day" (3410).
+        let per = if save.header.get(0x86FF).is_some_and(|&b| b != 0) {
+            t.get(3410, "%1 per day")
+        } else {
+            t.get(197, "%1 per year")
+        };
+        let mut heading = [false; 2];
+        for (demand, sl) in &rows {
+            let g = usize::from(*demand);
+            if !heading[g] {
+                heading[g] = true;
+                lines.push(String::new());
+                lines.push(if *demand {
+                    t.get(196, "Demand:")
+                } else {
+                    t.get(195, "Production:")
+                });
+            }
+            let inputs: Vec<u8> = sl
+                .inputs
+                .iter()
+                .map(|i| i.cargo)
+                .filter(|&c| c != 0x7f)
+                .collect();
+            let row = if sl.mode != 0 && sl.output != 0x7f {
+                format!(
+                    "{}: {}",
+                    self.cargo_list(&[sl.output]),
+                    subst(&per, &[rt2_sim::growth::panel_rate_text(sl.rate)])
+                )
+            } else if sl.output != 0x7f {
+                format!(
+                    "{} \u{2192} {}",
+                    self.cargo_list(&inputs),
+                    self.cargo_list(&[sl.output])
+                )
+            } else {
+                self.cargo_list(&inputs)
+            };
+            lines.push(row);
         }
-        if !demand.is_empty() {
-            lines.push(format!(
-                "{}: {}",
-                t.get(152, "Demands"),
-                self.cargo_list(&demand)
-            ));
-        }
-        if supply.is_empty() && demand.is_empty() {
+        if rows.is_empty() {
             lines.push(t.a("Nothing is supplied or demanded here."));
         }
         let trade = match (allow_buy, co) {

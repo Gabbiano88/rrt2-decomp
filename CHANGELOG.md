@@ -4,6 +4,7 @@ Entry format: `- <Kind>: text`, where Kind is Feature, Improved, Change, Fix, Do
 
 ## Unreleased
 
+- Fix: a building's information box lists its production as the original does: "Production:" over the slots that make a cargo ("Grain: 2 per year", "Wool → Goods") and "Demand:" over those that only take one, keeping only the slots valid this year whose cargos are on in the map (the original's 0x4e2330 rule; the example save's Textile Mill shows wool only, as cotton is off there); it listed every cargo of the type.
 - Feature: the train screen shows the breakdown chance per year (per day in day-scale games) as the original's train panel does, through a port of the number formatter's one-decimal and percent modes (`0x475980` modes 3 and 5), which truncate the whole part and cap the tenth at 9 (1.997 % shows "1.9%").
 
 ## v0.6.0 — 2026-11-19

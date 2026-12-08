@@ -762,6 +762,77 @@ pub fn slot_valid(
     true
 }
 
+/// The building box's production section (`0x4e2830` on): the slots of building type `ty`
+/// that [`slot_valid`] keeps, in the order the box lists them, each with `true` when it is
+/// listed under "Demand:" (text 196) rather than "Production:" (195). A first pass takes the
+/// slots that make a cargo, and puts a slot that makes none but has a second input under
+/// "Demand:"; a second pass takes the remaining slots with an input. The type row is
+/// `industries[set][ty]` with the set of `0x5704ac` (header `+0x8974`) and the load fix-ups;
+/// cargo `c` is on when the state byte `0x5705d5 + c` is set.
+pub fn building_panel_slots(
+    save: &rt2_formats::map::Save,
+    data: &crate::data::GameData,
+    ty: u8,
+    year: i32,
+) -> Vec<(bool, crate::cargo::Slot)> {
+    let set = usize::from(save.header.get(0x8974).is_some_and(|&b| b != 0));
+    let Some(mut types) = data.industries.get(set).cloned() else {
+        return Vec::new();
+    };
+    if set == 0 {
+        crate::industry::apply_load_fixups(&mut types, &save.header, &data.cargo);
+    }
+    let Some(row) = types.get(usize::from(ty)) else {
+        return Vec::new();
+    };
+    let cargo_on = |c: u8| save.state.get(0xED + usize::from(c)).is_some_and(|&b| b != 0);
+    // `0x570227` (header `+0x86EF`) or the trailer's flag, as the simulation reads it.
+    let sandbox = save.header.get(0x86EF).is_some_and(|&b| b != 0)
+        || (save.trailer.len() > 0x32 && save.trailer[0x32] & 0x40 != 0);
+    let valid: Vec<bool> = row
+        .slots
+        .iter()
+        .map(|sl| slot_valid(sl, year, &cargo_on, sandbox, 0x2334))
+        .collect();
+    let mut listed = [false; 4];
+    let mut out = Vec::new();
+    for pass in 0..2 {
+        for (k, sl) in row.slots.iter().enumerate() {
+            if listed[k] || !valid[k] {
+                continue;
+            }
+            let demand = if pass == 0 {
+                if sl.output != 0x7f {
+                    false
+                } else if sl.inputs[1].cargo != 0x7f {
+                    true
+                } else {
+                    continue;
+                }
+            } else if sl.inputs[0].cargo != 0x7f || sl.inputs[1].cargo != 0x7f {
+                true
+            } else {
+                continue;
+            };
+            listed[k] = true;
+            out.push((demand, *sl));
+        }
+    }
+    out
+}
+
+/// The box's rate text (`0x4e2b91`): one decimal (number format 3) when the rate's fraction is
+/// above 0.1 and below 0.9, else the whole part (format 1, cut toward zero).
+pub fn panel_rate_text(rate: f32) -> String {
+    let r = f64::from(rate);
+    let frac = r - f64::from(ftol(r));
+    if frac > 0.1 && frac < 0.9 {
+        crate::scenario::engine::tenths_text(r)
+    } else {
+        crate::scenario::engine::number_text(f64::from(ftol(r)), 10)
+    }
+}
+
 /// Inputs of the yearly rating (`0x40b450`) of one building.
 #[derive(Clone)]
 pub struct RatingInput<'a> {

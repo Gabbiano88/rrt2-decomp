@@ -1934,6 +1934,38 @@ mod tests {
     }
 
     #[test]
+    fn the_building_box_lists_the_slots_of_the_map() {
+        let Some((save, data)) = example() else {
+            return;
+        };
+        let ty = |slot| rt2_sim::pool::record(&save.objects, slot).unwrap().data[7];
+        // The night2ex frames (the example save, January 1876): the Grain Silo (325) makes
+        // grain at 2 a year; the Textile Mill (389) shows only wool to goods, as cotton is off.
+        let silo = rt2_sim::growth::building_panel_slots(&save, &data, ty(325), 1876);
+        assert_eq!(silo.len(), 1);
+        let (demand, sl) = silo[0];
+        assert!(!demand);
+        assert_eq!((sl.mode, sl.output), (1, 19));
+        assert_eq!(rt2_sim::growth::panel_rate_text(sl.rate), "2");
+        let mill = rt2_sim::growth::building_panel_slots(&save, &data, ty(389), 1876);
+        let rows: Vec<(bool, u8, u8)> = mill
+            .iter()
+            .map(|(d, sl)| (*d, sl.inputs[0].cargo, sl.output))
+            .collect();
+        assert_eq!(rows, vec![(false, 12, 7)]);
+    }
+
+    #[test]
+    fn the_building_box_rate_has_a_tenth_only_between_a_tenth_and_nine() {
+        use rt2_sim::growth::panel_rate_text;
+        assert_eq!(panel_rate_text(2.0), "2");
+        assert_eq!(panel_rate_text(1.5), "1.5");
+        assert_eq!(panel_rate_text(0.6), "0.6");
+        assert_eq!(panel_rate_text(1.95), "1");
+        assert_eq!(panel_rate_text(3.05), "3");
+    }
+
+    #[test]
     fn every_page_builds_for_the_example_and_flags_the_old_layout() {
         let Some((save, data)) = example() else {
             return;
