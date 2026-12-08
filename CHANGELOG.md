@@ -4,6 +4,8 @@ Entry format: `- <Kind>: text`, where Kind is Feature, Improved, Change, Fix, Do
 
 ## Unreleased
 
+- Improved: the screenshot command opens any company's finance page with `--info finance-N` (company slot N).
+
 - Improved: screenshots can open the engine list on a given row (`--page train-buy-N`) and a given building's information box (`--page industry-N`, by slot), to compare them with the original's.
 ## v0.6.0 — 2026-11-19
 

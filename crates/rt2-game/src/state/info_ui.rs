@@ -141,6 +141,10 @@ impl InfoScreen {
             "companies" => InfoScreen::Companies,
             "players" => InfoScreen::Players,
             "player" => InfoScreen::PlayerDetail(0),
+            // `finance-N`: the company in slot N (the stock screen's View of another company).
+            n if n.starts_with("finance-") => {
+                InfoScreen::Finance(n["finance-".len()..].parse().ok()?)
+            }
             _ => return None,
         })
     }

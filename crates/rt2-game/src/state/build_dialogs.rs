@@ -2120,7 +2120,9 @@ impl AppState {
                     }
                 }
                 n if n == "train-buy" || n.starts_with("train-buy-") => Dialog::TrainBuy {
-                    sel: n.strip_prefix("train-buy-").map_or(Some(0), |r| r.parse().ok())?,
+                    sel: n
+                        .strip_prefix("train-buy-")
+                        .map_or(Some(0), |r| r.parse().ok())?,
                     scroll: 0,
                     tons: super::buy_ui::default_tons(year),
                     replace: None,
