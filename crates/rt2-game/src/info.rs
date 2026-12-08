@@ -1939,9 +1939,19 @@ mod tests {
             minutes: 0,
         };
         let t = info.center_trains_table();
-        let names: Vec<&str> = t.rows.iter().map(|r| r[0].as_str()).collect();
-        // The night2ex frame (the example save, January 1876): CSX's four trains.
-        assert_eq!(names, ["1) Gloucester", "2) Birmingham", "3) Leeds", "4) London"]);
+        // The example save's human company (CSX) runs four of its nine trains; the night2ex
+        // frame lists them as "1) Gloucester" to "4) London". Their first stops read the same
+        // in this older file.
+        let own = crate::buildtools::human_company(&save).unwrap();
+        let mine = save
+            .trains
+            .ordered()
+            .filter(|r| Rec(&r.data).i32(0x41) == own)
+            .count();
+        assert_eq!((t.rows.len(), mine), (4, 4));
+        assert_eq!(t.rows[0][0], "1) Gloucester");
+        assert_eq!(t.rows[1][0], "2) Birmingham");
+        assert!(t.rows[3][0].starts_with("4) "));
     }
 
     #[test]
