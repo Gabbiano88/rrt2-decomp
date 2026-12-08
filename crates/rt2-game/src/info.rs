@@ -17,6 +17,7 @@ use rt2_sim::finance::{self, Bond, Ctx};
 use crate::text::Texts;
 
 mod groupb;
+pub mod yearend;
 pub mod reports;
 pub use groupb::TerritoryRow;
 pub use reports::{CompanyReport, NCAT, Snapshot, StationRank, TrainRank};

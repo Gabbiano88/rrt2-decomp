@@ -4,6 +4,9 @@ Entry format: `- <Kind>: text`, where Kind is Feature, Improved, Change, Fix, Do
 
 ## Unreleased
 
+- Change: the year-end report book has the original's four pages (`0x4eb370`): Overview (revenues and profits to the thousand, load miles hauled, revenue per load mile, average speed, the investors' verdict, the salary change, a bonus, the manager applicants of odd years, the economy), Status (the scenario's status texts), Industry Comparison (companies six at a time by revenue, then by profit, with a graph) and Player Comparison (net worth), with the Previous and Next links; it reads the record the year end saves (state `0x59A`), so a save made after a year end shows the same book. The income statement, balance sheet, share figures and goals stay in the company book and the goals screen.
+- RE: year-end book pages (`0x4e9f70`, `0x4e9ec0`, `0x4ea870`, `0x4eae60`), their sub-page count (`0x4eb450`: 2 × ceil(n/6) for companies, ceil(n/6) for players) and money figures (`ftol(v × 0.001) × 1000`); the salary change prints without its sign (`0x4ea3f3`), the economy word is the u16 at `0x553904 + 2 × state`.
+
 ## v0.6.0 — 2026-11-19
 
 - Feature: automatic demand-matched car pre-fill when adding stops in `TrainEdit`, plus live YTD train profit (`+0xfd`), class/speed/cars in the main window's Trains tab, and an expand/collapse toggle (`mwexpand`) on the center box.

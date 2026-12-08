@@ -31,7 +31,7 @@ use rt2_sim::scenario::MessageKind;
 use winit::keyboard::KeyCode;
 
 use crate::founding::Founding;
-use crate::info::{Block, Table};
+use crate::info::Block;
 use crate::notices::Category;
 use crate::scenario_info::{Medal, humanize_condition, wrap_text};
 use crate::text::{id as lng, subst};
@@ -46,6 +46,8 @@ pub(super) const A_FOUND_PLAYER_SLIDER: u32 = 724;
 pub(super) const A_FOUND_OUTSIDE_SLIDER: u32 = 725;
 pub(super) const A_FOUND_OK: u32 = 726;
 pub(super) const A_YEAR_TAB: u32 = 730;
+pub(super) const A_YEAR_NEXT: u32 = 734;
+pub(super) const A_YEAR_PREV: u32 = 735;
 pub(super) const A_FILE_LOAD: u32 = 740;
 pub(super) const A_FILE_SAVE: u32 = 741;
 pub(super) const A_FILE_NEW: u32 = 742;
@@ -224,11 +226,12 @@ pub(super) enum Dialog {
         /// Why the last OK did nothing (`CmdError`), shown in red under the numbers.
         error: Option<String>,
     },
-    /// The year-end report of `company` for `year`, tab 0..4.
+    /// The year-end report book of `year` (`0x4eb370`): tab 0..4 (Overview, Status, Company,
+    /// Player) and the sub-page the Next link has turned to (`0x579694`).
     YearEnd {
         year: i32,
         tab: usize,
-        company: u32,
+        sub: usize,
     },
     Newspaper {
         headline: String,
@@ -373,19 +376,18 @@ impl AppState {
                 d
             }
             n if n.starts_with("year-end") => {
-                let tab = n
+                // `year-end[-TAB[-SUB]]`: the tab and the sub-page the Next link turns to.
+                let mut args = n
                     .strip_prefix("year-end-")
-                    .and_then(|t| t.parse::<usize>().ok())
-                    .unwrap_or(0)
-                    .min(3);
-                let company = self
-                    .with_info(|i| i.player_company())
-                    .flatten()
-                    .unwrap_or(0);
+                    .unwrap_or("")
+                    .split('-')
+                    .map(|t| t.parse::<usize>().unwrap_or(0));
+                let tab = args.next().unwrap_or(0).min(3);
+                let sub = args.next().unwrap_or(0);
                 Dialog::YearEnd {
                     year: year - 1,
                     tab,
-                    company,
+                    sub,
                 }
             }
             "news" => {
@@ -477,13 +479,11 @@ impl AppState {
         true
     }
 
-    /// The year turned: the company's report for the year that ended (`yearend.win`).
+    /// The year turned: the report book of the year that ended (`yearend.win`), opened as the
+    /// original does whenever the year end left its record (`0x4ebbd0`), with or without a
+    /// company of the player's (the Overview then says so, LNG 62).
     pub(super) fn offer_year_end(&mut self, year: i32) {
-        let company = self
-            .with_info(|i| i.player_company())
-            .flatten()
-            .unwrap_or(0);
-        if company == 0 {
+        if self.with_info(|i| i.year_report()).flatten().is_none() {
             return;
         }
         let msg = self
@@ -493,7 +493,7 @@ impl AppState {
         self.push_dialog(Dialog::YearEnd {
             year,
             tab: 0,
-            company,
+            sub: 0,
         });
     }
 
@@ -1083,9 +1083,22 @@ impl AppState {
             A_FOUND_OK => self.found_company(),
             a if (A_YEAR_TAB..A_YEAR_TAB + 4).contains(&a) => {
                 if let Screen::Game(g) = &mut self.screen
-                    && let Some(Dialog::YearEnd { tab, .. }) = g.dialogs.last_mut()
+                    && let Some(Dialog::YearEnd { tab, sub, .. }) = g.dialogs.last_mut()
                 {
                     *tab = (a - A_YEAR_TAB) as usize;
+                    *sub = 0;
+                }
+                self.rebuild_ui();
+            }
+            A_YEAR_NEXT | A_YEAR_PREV => {
+                if let Screen::Game(g) = &mut self.screen
+                    && let Some(Dialog::YearEnd { sub, .. }) = g.dialogs.last_mut()
+                {
+                    *sub = if action == A_YEAR_NEXT {
+                        *sub + 1
+                    } else {
+                        sub.saturating_sub(1)
+                    };
                 }
                 self.rebuild_ui();
             }
@@ -1396,7 +1409,7 @@ impl AppState {
             Dialog::Founding { f, name, error } => {
                 self.build_founding(ui, &f, &name, error.as_deref())
             }
-            Dialog::YearEnd { year, tab, company } => self.build_year_end(ui, year, tab, company),
+            Dialog::YearEnd { year, tab, sub } => self.build_year_end(ui, year, tab, sub),
             Dialog::Newspaper {
                 headline,
                 sub,
@@ -2048,7 +2061,7 @@ impl AppState {
         self.eagle_buttons(ui, &fr, &buttons);
     }
 
-    fn build_year_end(&self, ui: &mut Ui, year: i32, tab: usize, company: u32) {
+    fn build_year_end(&self, ui: &mut Ui, year: i32, tab: usize, sub: usize) {
         let t = &self.texts;
         let (cw, ch) = ui.logical_size();
         // `yearend.win`: 521x604 window, pages 508x595 drawn at x 12, content at (87, 8).
@@ -2080,12 +2093,11 @@ impl AppState {
             }
         }
         let (x, y, w, h) = (92.0 * sx, 20.0 * sx, 392.0 * sx, 480.0 * sx);
-        let titles = [
-            t.get(118, "Income Statement"),
-            t.get(117, "Balance Sheet"),
-            t.get(1005, "Share Price"),
-            t.get(1309, "Victory Conditions"),
-        ];
+        // The book of the year that ended (`0x4eb370`), from the record the year end saved.
+        let report = self.with_info(|i| i.year_report()).flatten();
+        let page = report.as_ref().and_then(|r| {
+            self.with_info(|i| (i.year_page(r, tab, sub), r.sub_pages(tab)))
+        });
         ui.add(
             root,
             label(
@@ -2096,34 +2108,83 @@ impl AppState {
             ),
             at(x, y, w, 30.0 * sx),
         );
+        let (page, pages) = page.unwrap_or_else(|| {
+            let note = Block::Note(self.texts.a("No game state to show."));
+            let blank = crate::info::yearend::BookPage {
+                blocks: vec![note],
+                ..Default::default()
+            };
+            (blank, 1)
+        });
         ui.add(
             root,
             label(
-                &titles[tab.min(3)],
+                &page.title,
                 game_font(6).with_size((20.0 * sx).round()),
                 Color::rgb(0x5a, 0x3a, 0x14),
                 Align::Center,
             ),
             at(x, y + 32.0 * sx, w, 26.0 * sx),
         );
-        let blocks = self.year_end_blocks(company, tab);
         let rowh = (22.0 * sx).round();
+        // The comparison pages keep the lower part of the page for their graph.
+        let blocks_bottom = if page.lines.is_empty() {
+            y + h
+        } else {
+            y + 230.0 * sx
+        };
         info_ui::draw_blocks(
             ui,
             root,
-            &blocks,
+            &page.blocks,
             x,
             y + 66.0 * sx,
             w,
-            y + h,
+            blocks_bottom,
             rowh,
             (rowh * 0.64).max(10.0),
         );
-        // The tab row under the book, and Exit.
-        let names = [t.a("Income"), t.a("Balance"), t.a("Stock"), t.a("Goals")];
+        if !page.lines.is_empty() {
+            self.year_end_graph(ui, root, &page.lines, (x, y + 240.0 * sx, w, 200.0 * sx), sx);
+        }
+        let bf = game_font(1).with_size((game_font(1).size * sx).round().max(9.0));
+        // "Previous" and "Next" (LNG 303, 301) while there is another sub-page (`0x4eb3fa`).
+        let link_y = y + h - 22.0 * sx;
+        if sub > 0 {
+            ui.add(
+                root,
+                Kind::Button {
+                    text: t.get(303, "Previous"),
+                    font: bf,
+                    action: A_YEAR_PREV,
+                    enabled: true,
+                    hotkey: None,
+                },
+                at(x, link_y, 90.0 * sx, 24.0 * sx),
+            );
+        }
+        if sub + 1 < pages {
+            ui.add(
+                root,
+                Kind::Button {
+                    text: t.get(301, "Next"),
+                    font: bf,
+                    action: A_YEAR_NEXT,
+                    enabled: true,
+                    hotkey: None,
+                },
+                at(x + w - 90.0 * sx, link_y, 90.0 * sx, 24.0 * sx),
+            );
+        }
+        // The book's four tabs (Overview, Status, Company, Player), and Exit.
+        let names = [
+            t.get(171, "Overview"),
+            t.get(3326, "Status"),
+            t.get(178, "Company"),
+            t.get(180, "Player"),
+        ];
         let tab_w = ((ww * sx - 230.0 * sx) / 4.0).round();
         let by = wh * sx + 0.0;
-        let bf = game_font(1).with_size((game_font(1).size * sx).round().max(9.0));
         for (i, n) in names.iter().enumerate() {
             ui.add(
                 root,
@@ -2155,71 +2216,77 @@ impl AppState {
         );
     }
 
-    /// The blocks of a year-end tab: the income statement (last year only), balance sheet, stock
-    /// figures, then the scenario status.
-    fn year_end_blocks(&self, company: u32, tab: usize) -> Vec<Block> {
-        let page = self.with_info(|i| i.finance_page(company));
-        let Some(page) = page else {
-            return vec![Block::Note(self.texts.a("No game state to show."))];
-        };
-        match tab {
-            0 => page
-                .left
-                .into_iter()
-                .filter_map(|b| match b {
-                    Block::Table { title, table } if table.cols.len() == 4 => {
-                        // Keep the label and the "last year" column.
-                        let keep = |v: Vec<String>| vec![v[0].clone(), v[2].clone()];
-                        let t = Table {
-                            cols: vec![table.cols[0].clone(), table.cols[2].clone()],
-                            rows: table.rows.into_iter().map(keep).collect(),
-                            ids: table.ids,
-                        };
-                        Some(Block::Table { title, table: t })
-                    }
-                    _ => None,
-                })
-                .collect(),
-            1 => page.right.into_iter().take(1).collect(),
-            2 => page
-                .right
-                .into_iter()
-                .filter(|b| matches!(b, Block::Facts(_)))
-                .take(1)
-                .collect(),
-            _ => {
-                let Screen::Game(g) = &self.screen else {
-                    return Vec::new();
-                };
-                let goals: Vec<(String, String)> = g
-                    .scenario
-                    .as_ref()
-                    .map(|s| {
-                        s.goals_by_medal()
-                            .into_iter()
-                            .map(|goal| {
-                                let name = match goal.medal {
-                                    Medal::Gold => self.texts.get(2759, "Gold"),
-                                    Medal::Silver => self.texts.get(2760, "Silver"),
-                                    Medal::Bronze => self.texts.get(2761, "Bronze"),
-                                    Medal::Loss => self.texts.a("Defeat"),
-                                };
-                                (name, humanize_condition(&goal.condition))
-                            })
-                            .collect()
+    /// The comparison pages' graph: one line a row over the years the record keeps, drawn with
+    /// the Reports charts' raster (the player's own row highlighted).
+    fn year_end_graph(
+        &self,
+        ui: &mut Ui,
+        root: NodeId,
+        lines: &[(String, bool, Vec<(i32, f64)>)],
+        (x, y, w, h): (f32, f32, f32, f32),
+        sx: f32,
+    ) {
+        use crate::reports::{self, Point, Series};
+        const COLS: usize = 240;
+        const ROWS: usize = 120;
+        let series: Vec<Series> = lines
+            .iter()
+            .enumerate()
+            .map(|(index, (name, own, pts))| Series {
+                slot: index as u32,
+                index,
+                name: name.clone(),
+                human: *own,
+                points: pts
+                    .iter()
+                    .map(|&(year, v)| Point {
+                        t: year as f32,
+                        v,
+                        partial: false,
                     })
-                    .unwrap_or_default();
-                if goals.is_empty() {
-                    vec![Block::Note(
-                        self.texts.a("This scenario has no victory conditions."),
-                    )]
-                } else {
-                    goals
-                        .into_iter()
-                        .map(|(k, v)| Block::Note(format!("{k}: {v}")))
-                        .collect()
-                }
-            }
+                    .collect(),
+            })
+            .collect();
+        let refs: Vec<&Series> = series.iter().collect();
+        let view = reports::view_of(&refs);
+        let own = lines.iter().position(|l| l.1).map(|i| i as u32);
+        let label_w = 70.0 * sx;
+        let (cx, plot_w, plot_h) = (x + label_w, w - label_w, h - 18.0 * sx);
+        ui.add(
+            root,
+            Kind::Cells {
+                cols: COLS,
+                rows: ROWS,
+                colors: std::sync::Arc::new(reports::rasterize(
+                    &refs, own, &view, COLS, ROWS, None,
+                )),
+                action: 0,
+            },
+            at(cx, y, plot_w, plot_h),
+        );
+        let small = game_font(8).with_size((11.0 * sx).round().max(8.0));
+        let cell_h = plot_h / ROWS as f32;
+        let cell_w = plot_w / COLS as f32;
+        for &v in &view.y.ticks {
+            let (_, row) = reports::cell_of(&view, COLS, ROWS, view.t0, v);
+            ui.add(
+                root,
+                label(
+                    &reports::format_axis(reports::Unit::Money, v),
+                    small,
+                    INK,
+                    Align::Right,
+                ),
+                at(x, y + (row as f32 + 0.5) * cell_h - 7.0 * sx, label_w - 4.0 * sx, 14.0 * sx),
+            );
+        }
+        for &tick in &view.x_ticks {
+            let (col, _) = reports::cell_of(&view, COLS, ROWS, tick, 0.0);
+            ui.add(
+                root,
+                label(&reports::ym_of(tick).0.to_string(), small, INK, Align::Center),
+                at(cx + (col as f32 + 0.5) * cell_w - 30.0 * sx, y + plot_h + 2.0 * sx, 60.0 * sx, 14.0 * sx),
+            );
         }
     }
 
