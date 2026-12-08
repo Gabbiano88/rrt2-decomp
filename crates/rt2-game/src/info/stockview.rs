@@ -85,7 +85,13 @@ impl Info<'_> {
         let colon = |id: u32, fb: &str| format!("{}:", self.t(id, fb));
         let live = |m: usize| {
             if d && co.shares > 0 {
-                format!("${:.2}", co.live_metric(&ctx, m))
+                let v = co.live_metric(&ctx, m);
+                // The sign goes before the dollar, as in the original's money fields.
+                if v < 0.0 {
+                    format!("-${:.2}", -v)
+                } else {
+                    format!("${v:.2}")
+                }
             } else {
                 DASH.to_owned()
             }
