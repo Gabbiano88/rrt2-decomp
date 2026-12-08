@@ -789,10 +789,20 @@ pub fn building_panel_slots(
     // `0x570227` (header `+0x86EF`) or the trailer's flag, as the simulation reads it.
     let sandbox = save.header.get(0x86EF).is_some_and(|&b| b != 0)
         || (save.trailer.len() > 0x32 && save.trailer[0x32] & 0x40 != 0);
+    panel_slots(row, year, &cargo_on, sandbox)
+}
+
+/// [`building_panel_slots`] for one type row, with the map's cargo switches and sandbox flag.
+pub fn panel_slots(
+    row: &IndustryType,
+    year: i32,
+    cargo_on: &dyn Fn(u8) -> bool,
+    sandbox: bool,
+) -> Vec<(bool, crate::cargo::Slot)> {
     let valid: Vec<bool> = row
         .slots
         .iter()
-        .map(|sl| slot_valid(sl, year, &cargo_on, sandbox, 0x2334))
+        .map(|sl| slot_valid(sl, year, cargo_on, sandbox, 0x2334))
         .collect();
     let mut listed = [false; 4];
     let mut out = Vec::new();
