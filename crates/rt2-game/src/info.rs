@@ -972,14 +972,27 @@ impl<'a> Info<'a> {
             self.a("Normal"),
             self.a("Express"),
         ];
-        for r in self.save.trains.ordered() {
+        // The original's train list box shows the player's company's trains only, each as its
+        // place in that list and the station it is heading for ("1) Gloucester"; night2ex's
+        // four CSX trains, 4 of 4 rows), not the train's name.
+        let own = crate::buildtools::human_company(self.save);
+        let mine = self
+            .save
+            .trains
+            .ordered()
+            .filter(|r| own.is_some_and(|c| Rec(&r.data).i32(0x41) == c));
+        for (k, r) in mine.enumerate() {
             let rr = Rec(&r.data);
             let cars = self.cars(&rr);
             let cls = classes[usize::from(rr.u8(0xa7).min(3))].clone();
+            let stops = crate::buildtools::train_stops(self.save, r.slot as i32);
+            let heading = stops
+                .get(usize::from(rr.u8(0x3c)))
+                .map_or_else(|| DASH.to_owned(), |st| self.station_name(st.station as u32));
             t.push(
                 r.slot as u32,
                 vec![
-                    self.train_name(&rr),
+                    format!("{}) {heading}", k + 1),
                     if d { cls } else { DASH.into() },
                     if d {
                         cars.len().to_string()
@@ -1908,6 +1921,27 @@ mod tests {
         let data = GameData::load(&exe).ok()?;
         let raw = std::fs::read(dir.join("games/Example save game.GAM")).ok()?;
         Some((Save::parse(&raw).ok()?, data))
+    }
+
+    #[test]
+    fn the_train_list_box_shows_the_players_trains_by_destination() {
+        let Some((save, data)) = example() else {
+            return;
+        };
+        let texts = Texts::none();
+        let info = Info {
+            save: &save,
+            data: &data,
+            texts: &texts,
+            year: 1876,
+            month: 1,
+            day: 4,
+            minutes: 0,
+        };
+        let t = info.center_trains_table();
+        let names: Vec<&str> = t.rows.iter().map(|r| r[0].as_str()).collect();
+        // The night2ex frame (the example save, January 1876): CSX's four trains.
+        assert_eq!(names, ["1) Gloucester", "2) Birmingham", "3) Leeds", "4) London"]);
     }
 
     #[test]
