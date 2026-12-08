@@ -741,6 +741,12 @@ pub fn number_text(x: f64, limit: usize) -> String {
     number_text(x * 1e-6, 999) + "M"
 }
 
+/// `0x475980(x, mode 4)`: a fraction as a whole percentage, `x * 1.00001 * 100` in mode 1 (cut
+/// toward zero) plus `"%"`. The finance page's rates use it: 0.06 - 0.04 shows `"2%"`.
+pub fn whole_percent_text(fraction: f64) -> String {
+    number_text(fraction * 1.00001 * 100.0, 10) + "%"
+}
+
 /// Extracts a NUL-terminated Latin-1 string from a byte slice.
 pub fn c_string(raw: &[u8]) -> String {
     let end = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
@@ -860,4 +866,18 @@ pub fn substitute_rule_text(save: &rt2_formats::map::Save, rule: &Rule, text: &s
         if value != 0 { "True" } else { "False" }.to_string(),
     );
     s
+}
+
+#[cfg(test)]
+mod whole_percent_tests {
+    use super::*;
+
+    #[test]
+    fn whole_percentages_of_the_finance_page() {
+        // 0.06 - 0.04 is 0.019999…: the 1.00001 factor makes it show "2%".
+        assert_eq!(whole_percent_text(0.06 - 0.04), "2%");
+        assert_eq!(whole_percent_text(0.05 - 0.04), "1%");
+        assert_eq!(whole_percent_text(0.13), "13%");
+        assert_eq!(whole_percent_text(0.0), "0%");
+    }
 }

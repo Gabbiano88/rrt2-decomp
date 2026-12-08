@@ -711,6 +711,29 @@ impl Company {
         cash_interest(cash, prime, rating)
     }
 
+    /// Yearly interest rate on the company's cash as the finance page shows it (`0x43bb50`, the
+    /// page's "Interest Rate Received" / "Paid"): overdrawn, `(10 - rating) * 1% + prime + 2%`
+    /// (the rating is live metric 6, `credit_rating(ctx, 0)`); otherwise `prime - 4%`. The
+    /// original returns 0 for an inactive company (`+0x16e == 0`); callers check that.
+    pub fn cash_rate(&self, ctx: &Ctx) -> f64 {
+        let prime = prime_rate_for(ctx.prime_rate, ctx.prime_effect_pct);
+        if self.acct[ACCT_CASH] < 0.0 {
+            (10.0 - self.credit_rating(ctx, 0)) * 0.01 + prime + 0.02
+        } else {
+            prime - 0.04
+        }
+    }
+
+    /// The finance page's yearly cash flows in dollars (`0x442f00` on): cash interest (cash
+    /// times [`Self::cash_rate`], cut to whole dollars), bond interest (the debt, negative,
+    /// times the average bond rate), dividends (`-shares * dividend`, in f32) and their total.
+    pub fn financial_cash_flows(&self, ctx: &Ctx) -> [f64; 4] {
+        let cash = f64::from(ftol(self.acct[ACCT_CASH] * self.cash_rate(ctx)));
+        let bonds = self.acct[ACCT_DEBT] * self.average_bond_rate();
+        let dividends = f64::from(-(self.shares as f32) * self.dividend);
+        [cash, bonds, dividends, cash + bonds + dividends]
+    }
+
     /// Quarterly bond interest (finance.md 4.4) [S]: `avg_rate * debt * 0.25` (debt is
     /// negative, so this is an expense). Always at the weighted average rate.
     pub fn quarterly_bond_interest(&self) -> f64 {

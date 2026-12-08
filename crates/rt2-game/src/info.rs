@@ -421,6 +421,68 @@ impl<'a> Info<'a> {
         }
     }
 
+    /// The original's Finances page (`0x442f00` on): the rates as whole percentages (number
+    /// formatter mode 4) and the money figures in thousands cut toward zero, in its order and with
+    /// its texts (265–274, 57, 162).
+    fn finances_table(&self, co: &finance::Company, s: &Standing, slot: u32) -> Table {
+        use rt2_sim::scenario::engine::whole_percent_text as pct_whole;
+        let thousands = |v: f64| {
+            let k = rt2_sim::fp::ftol(v / 1000.0);
+            if k < 0 {
+                format!("-${}K", int(i64::from(k).abs()))
+            } else {
+                format!("${}K", int(i64::from(k)))
+            }
+        };
+        let ctx = self.ctx(slot);
+        let cash = co.acct[finance::ACCT_CASH];
+        let flows = co.financial_cash_flows(&ctx);
+        let mut t = Table::new(&[("", 3.0, false), ("", 1.6, true)]);
+        let mut row = |label: String, value: String| t.push(0, vec![label, value]);
+        row(
+            self.t(265, "Prime Rate"),
+            pct_whole(finance::prime_rate_for(
+                ctx.prime_rate,
+                ctx.prime_effect_pct,
+            )),
+        );
+        row(self.t(266, "Your credit rating"), self.grade(s.rating));
+        row(
+            self.t(267, "Share Price"),
+            s.price.map_or(DASH.into(), |p| money(f64::from(p))),
+        );
+        row(self.t(268, "Total Cash"), thousands(cash));
+        row(
+            if cash < 0.0 {
+                self.t(270, "Interest Rate Paid")
+            } else {
+                self.t(269, "Interest Rate Received")
+            },
+            pct_whole(co.cash_rate(&ctx)),
+        );
+        row(self.t(271, "Annual Cash Flow"), thousands(flows[0]));
+        row(
+            self.t(57, "Bonds outstanding"),
+            thousands(co.acct[finance::ACCT_DEBT]),
+        );
+        row(
+            self.t(272, "Average Interest Rate"),
+            pct_whole(co.average_bond_rate()),
+        );
+        row(self.t(271, "Annual Cash Flow"), thousands(flows[1]));
+        row(self.t(162, "Shares Outstanding"), int(i64::from(co.shares)));
+        row(
+            self.t(273, "Annual Dividend"),
+            format!("${:.2}", co.dividend),
+        );
+        row(self.t(271, "Annual Cash Flow"), thousands(flows[2]));
+        row(
+            self.t(274, "Total Financial Cash Flow"),
+            thousands(flows[3]),
+        );
+        t
+    }
+
     fn grade(&self, rating: f64) -> String {
         let i = (rating.round().clamp(0.0, 10.0)) as u32;
         let fb = [
@@ -780,6 +842,16 @@ impl<'a> Info<'a> {
                 }
             });
         }
+        let mut left = vec![Block::Table {
+            title: self.t(118, "Income Statement"),
+            table: inc,
+        }];
+        if d && r.i32(CO_ACTIVE) != 0 {
+            left.push(Block::Table {
+                title: self.t(111, "Finances"),
+                table: self.finances_table(co, &s, slot),
+            });
+        }
         Page {
             title: name,
             subtitle: format!(
@@ -792,10 +864,7 @@ impl<'a> Info<'a> {
                     ""
                 }
             ),
-            left: self.with_banner(vec![Block::Table {
-                title: self.t(118, "Income Statement"),
-                table: inc,
-            }]),
+            left: self.with_banner(left),
             right,
         }
     }

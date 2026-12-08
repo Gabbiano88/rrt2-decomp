@@ -4,6 +4,8 @@ Entry format: `- <Kind>: text`, where Kind is Feature, Improved, Change, Fix, Do
 
 ## Unreleased
 
+- Feature: the company finance page gets the original's Finances block (prime rate, credit rating, share price, cash, interest rate received or paid, bonds, average interest rate, shares, dividend and their annual cash flows), with its texts and number formats: rates as whole percentages (number formatter mode 4, so 6 % − 4 % shows "2%") and money in thousands cut toward zero.
+
 - Fix: the information screens (stock market, finances, reports, ticker) quote share prices, credit ratings and per-share figures in the save's own economy state, prime rate, liquidity and effect levels, read as the simulation reads them; they always used a normal economy, so in a boom every price showed 1/1.2 of the game's (night2ex: CSX $50 instead of $60).
 
 ## v0.6.0 — 2026-11-19
