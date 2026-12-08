@@ -2096,7 +2096,8 @@ impl AppState {
     }
 
     /// Screenshots: opens one of these windows for the first suitable object; false if there is
-    /// none. Names: `station`, `station-buy`, `train-buy`, `train-edit`, `industry`, `rights`.
+    /// none. Names: `station`, `station-buy`, `train-buy` (or `train-buy-N`, with row N of the
+    /// list selected), `train-edit`, `industry`, `rights`.
     pub fn show_build_screen(&mut self, name: &str) -> bool {
         let Some(co) = self.player() else {
             return false;
@@ -2118,8 +2119,8 @@ impl AppState {
                         }
                     }
                 }
-                "train-buy" => Dialog::TrainBuy {
-                    sel: 0,
+                n if n == "train-buy" || n.starts_with("train-buy-") => Dialog::TrainBuy {
+                    sel: n.strip_prefix("train-buy-").map_or(Some(0), |r| r.parse().ok())?,
                     scroll: 0,
                     tons: super::buy_ui::default_tons(year),
                     replace: None,

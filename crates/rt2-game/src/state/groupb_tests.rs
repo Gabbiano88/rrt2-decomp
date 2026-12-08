@@ -539,3 +539,13 @@ fn suggested_cars_match_station_supply_and_route_demand() {
     click(&mut s, A_CL_OK);
     assert!(matches!(top(&s), Some(Dialog::TrainEdit { .. })));
 }
+
+#[test]
+fn the_engine_list_shot_can_open_on_a_given_row() {
+    let Some(mut s) = state() else {
+        return;
+    };
+    assert!(s.show_dialog("train-buy-2"));
+    assert!(matches!(top(&s), Some(Dialog::TrainBuy { sel: 2, .. })));
+    assert!(!s.show_dialog("train-buy-x"));
+}
