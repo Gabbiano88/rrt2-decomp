@@ -5,6 +5,7 @@ Entry format: `- <Kind>: text`, where Kind is Feature, Improved, Change, Fix, Do
 ## Unreleased
 
 - Docs: English translations of the development plan and the reverse-engineering workflow (`docs/PLAN.en.md`, `docs/re-workflow.en.md`), next to the Portuguese originals, which stay the reference.
+- Docs: English translations of five specs (`docs/spec/cargo.en.md`, `trains.en.md`, `time.en.md`, `finance.en.md`, `rng.en.md`), pseudocode included; the Portuguese originals stay the reference.
 
 ## v0.6.0 — 2026-11-19
 
