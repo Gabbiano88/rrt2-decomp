@@ -4,6 +4,9 @@ Entry format: `- <Kind>: text`, where Kind is Feature, Improved, Change, Fix, Do
 
 ## Unreleased
 
+- Feature: the stock screen's View opens the company's stock view as in the original (`0x4c33e0`): Per Share Data (share price, book value, revenue, earnings and dividend per share, and the 5 Year Weighted Return in the original's one-decimal format) and the Largest Shareholders (up to three, largest first) with Other Investors holding the rest. A click on the row still opens the company report. The screenshot command takes `--info stock-N`.
+- RE: the stock view's shareholder rule (`0x43aa20`, `0x43aac0`): the persons of the game ranked by holding, the first one winning a tie, at most three; Other Investors = shares minus the named positive holdings. The labels are LNG 1005..1010 with a colon, the return `0x43a1a0` case 5 (mode 3 of `x * 100`, then "%").
+
 - Fix: the information screens (stock market, finances, reports, ticker) quote share prices, credit ratings and per-share figures in the save's own economy state, prime rate, liquidity and effect levels, read as the simulation reads them; they always used a normal economy, so in a boom every price showed 1/1.2 of the game's (night2ex: CSX $50 instead of $60).
 
 ## v0.6.0 — 2026-11-19

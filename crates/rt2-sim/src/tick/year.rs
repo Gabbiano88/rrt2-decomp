@@ -562,38 +562,7 @@ impl SimState {
     }
 }
 
-/// `0x43abc0`: the weighted 5-year return (finance.md 16.2).
+/// `0x43abc0`: the weighted 5-year return (finance.md 16.2); see [`Company::weighted_return`].
 pub(super) fn weighted_return(co: &Company, ctx: &crate::finance::Ctx, price: f64) -> f64 {
-    let (mut num, mut den) = (0.0f64, 0.0f64);
-    for i in 0..5i32 {
-        if ctx.year - i < co.founded {
-            continue;
-        }
-        // The metric rows are already shifted: row `k` holds the year `k - 1` years ago.
-        let p0 = if ctx.year - i - 1 < co.founded {
-            f64::from(co.init_price)
-        } else {
-            co.arch_metrics[(i + 1) as usize][0]
-        };
-        let pe = if i == 0 {
-            price
-        } else {
-            co.arch_metrics[i as usize][0]
-        };
-        let dv = if i == 0 {
-            f64::from(co.dividends_paid)
-        } else {
-            co.arch_metrics[i as usize][7]
-        };
-        let mut ret = if p0 > 0.0 { (dv + pe - p0) / p0 } else { 1.0 };
-        let mut w = f64::from(5 - i);
-        if i == 0 {
-            let f = f64::from(ctx.month) / 12.0;
-            ret /= f;
-            w *= f;
-        }
-        num += f64::from(5 - i) * ret;
-        den += w;
-    }
-    if den == 0.0 { 0.0 } else { num / den }
+    co.weighted_return(ctx, price)
 }

@@ -328,6 +328,45 @@ impl Company {
         self.acct.iter().take(6).fold(0.0, |a, b| a + b)
     }
 
+    /// `0x43abc0`: the weighted 5-year return at share price `price` (finance.md 16.2): over
+    /// this year and the four before (since the founding), year k's
+    /// `(dividends + price - the price a year before) / that price`, weighted `5 - k`; this
+    /// year's return is annualized by `month / 12`. The stock screen's company view shows it.
+    pub fn weighted_return(&self, ctx: &Ctx, price: f64) -> f64 {
+        let (mut num, mut den) = (0.0f64, 0.0f64);
+        for i in 0..5i32 {
+            if ctx.year - i < self.founded {
+                continue;
+            }
+            // The metric rows are already shifted: row `k` holds the year `k - 1` years ago.
+            let p0 = if ctx.year - i - 1 < self.founded {
+                f64::from(self.init_price)
+            } else {
+                self.arch_metrics[(i + 1) as usize][0]
+            };
+            let pe = if i == 0 {
+                price
+            } else {
+                self.arch_metrics[i as usize][0]
+            };
+            let dv = if i == 0 {
+                f64::from(self.dividends_paid)
+            } else {
+                self.arch_metrics[i as usize][7]
+            };
+            let mut ret = if p0 > 0.0 { (dv + pe - p0) / p0 } else { 1.0 };
+            let mut w = f64::from(5 - i);
+            if i == 0 {
+                let f = f64::from(ctx.month) / 12.0;
+                ret /= f;
+                w *= f;
+            }
+            num += f64::from(5 - i) * ret;
+            den += w;
+        }
+        if den == 0.0 { 0.0 } else { num / den }
+    }
+
     /// Weighted average bond rate `sum(principal*rate) / sum(principal)` (0 without bonds).
     pub fn average_bond_rate(&self) -> f64 {
         if self.bonds.is_empty() {

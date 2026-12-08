@@ -18,6 +18,7 @@ use crate::text::Texts;
 
 mod groupb;
 pub mod reports;
+pub mod stockview;
 pub use groupb::TerritoryRow;
 pub use reports::{CompanyReport, NCAT, Snapshot, StationRank, TrainRank};
 

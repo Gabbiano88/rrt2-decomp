@@ -64,6 +64,8 @@ pub(super) enum InfoScreen {
     /// A company by pool slot (0 = the player's / first company).
     Finance(u32),
     Stock,
+    /// The stock screen's view of a company by pool slot (`0x4c33e0`).
+    StockView(u32),
     Trains,
     TrainDetail(u32),
     Stations,
@@ -98,7 +100,10 @@ impl InfoScreen {
             | InfoScreen::Balance(_)
             | InfoScreen::Territories(..)
             | InfoScreen::Companies => 0,
-            InfoScreen::Stock | InfoScreen::Players | InfoScreen::PlayerDetail(_) => 1,
+            InfoScreen::Stock
+            | InfoScreen::StockView(_)
+            | InfoScreen::Players
+            | InfoScreen::PlayerDetail(_) => 1,
             InfoScreen::Trains | InfoScreen::TrainDetail(_) => 2,
             InfoScreen::Stations | InfoScreen::StationDetail(_) => 3,
             InfoScreen::Cities | InfoScreen::CityDetail(_) | InfoScreen::Territory(_) => 4,
@@ -114,6 +119,7 @@ impl InfoScreen {
             InfoScreen::CityDetail(_) | InfoScreen::Territory(_) => InfoScreen::Cities,
             InfoScreen::IndustryDetail(_) => InfoScreen::Industries,
             InfoScreen::PlayerDetail(_) => InfoScreen::Players,
+            InfoScreen::StockView(_) => InfoScreen::Stock,
             _ => return None,
         })
     }
@@ -123,6 +129,10 @@ impl InfoScreen {
         Some(match name {
             "finance" => InfoScreen::Finance(0),
             "stock" => InfoScreen::Stock,
+            // `stock-N`: the stock screen's view of the company in slot N.
+            n if n.starts_with("stock-") => {
+                InfoScreen::StockView(n["stock-".len()..].parse().ok()?)
+            }
             "trains" => InfoScreen::Trains,
             "train" => InfoScreen::TrainDetail(0),
             "stations" => InfoScreen::Stations,
@@ -500,6 +510,14 @@ impl AppState {
                 save.persons.ordered().next().map(|r| r.slot as u32),
             ))),
             InfoScreen::Stock => Content::List(info.stock_market()),
+            InfoScreen::StockView(c) => {
+                let slot = if c == 0 {
+                    info.player_company().unwrap_or(0)
+                } else {
+                    c
+                };
+                Content::Page(info.stock_view_page(slot))
+            }
             InfoScreen::Trains => Content::List(info.trains_list()),
             InfoScreen::TrainDetail(s) => Content::Page(info.train_page(first_if_zero(
                 s,
@@ -762,6 +780,7 @@ impl AppState {
     fn cycle_company(&mut self, dir: i32) {
         let (c, mk): (u32, fn(u32) -> InfoScreen) = match self.info_screen() {
             Some(InfoScreen::Finance(c)) => (c, InfoScreen::Finance),
+            Some(InfoScreen::StockView(c)) => (c, InfoScreen::StockView),
             Some(InfoScreen::Overview(c)) => (c, InfoScreen::Overview),
             Some(InfoScreen::Income(c)) => (c, InfoScreen::Income),
             Some(InfoScreen::Balance(c)) => (c, InfoScreen::Balance),
@@ -844,8 +863,20 @@ impl AppState {
             a if (super::stock_art::A_STOCK_VIEW..super::stock_art::A_STOCK_VIEW + 60)
                 .contains(&a) =>
             {
+                // View: the stock screen's company view (`0x4c33e0`); a click on the row itself
+                // still opens the company report.
                 let row = (a - super::stock_art::A_STOCK_VIEW) as usize;
-                self.info_row(row);
+                let id = self
+                    .info_content(InfoScreen::Stock)
+                    .and_then(|c| match c {
+                        Content::List(l) => l.table.ids.get(row).copied(),
+                        Content::Page(_) => None,
+                    })
+                    .filter(|&id| id != 0);
+                match id {
+                    Some(id) => self.open_info(InfoScreen::StockView(id)),
+                    None => self.info_row(row),
+                }
             }
             super::stock_art::A_STOCK_TAB_PERSONAL => {
                 self.stock_tab = 0;
@@ -1038,7 +1069,10 @@ impl AppState {
         }
         let company_nav = matches!(
             screen,
-            InfoScreen::Finance(_) | InfoScreen::Overview(_) | InfoScreen::Territories(..)
+            InfoScreen::Finance(_)
+                | InfoScreen::Overview(_)
+                | InfoScreen::Territories(..)
+                | InfoScreen::StockView(_)
         );
         let player_nav = matches!(screen, InfoScreen::PlayerDetail(_));
         let book = super::companybook::is_book(screen);
