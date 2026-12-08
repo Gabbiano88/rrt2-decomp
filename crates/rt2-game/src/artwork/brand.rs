@@ -3,7 +3,7 @@
 //! portraits) and `brplyr00..40.imb` (156x179 oval portraits). Loaded into the skin next to the
 //! other UI art; `None` entries when the install lacks the bank.
 
-use rt2_render::assets::GameAssets;
+use rt2_render::assets::{GameAssets, LoadedBank};
 use rt2_ui::{SkinBuilder, SpriteId};
 
 use super::{record, to_skin_image};
@@ -23,10 +23,19 @@ pub struct BrandArt {
     pub small_portraits: Vec<Option<SpriteId>>,
 }
 
-/// The records of one bank holding a whole family.
+/// Palette slot of a bank's normal colours (slot 16 of the 35 slots).
+const NORMAL_SLOT: usize = 16;
+
+/// The records of one bank holding a whole family, in their normal colours.
 fn bank_family(assets: &GameAssets, b: &mut SkinBuilder, bank: &str) -> Vec<Option<SpriteId>> {
+    let Some(lb) = LoadedBank::open(assets, bank) else {
+        return vec![None; BRAND_COUNT];
+    };
     (0..BRAND_COUNT)
-        .map(|i| record(assets, bank, i).map(|img| b.add(to_skin_image(&img, 1))))
+        .map(|i| {
+            lb.image_in_slot(i, 0, 0, NORMAL_SLOT)
+                .map(|img| b.add(to_skin_image(&img, 1)))
+        })
         .collect()
 }
 

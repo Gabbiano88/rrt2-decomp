@@ -138,6 +138,25 @@ impl<'a> LoadedBank<'a> {
         self.lad.records.len()
     }
 
+    /// As [`LoadedBank::image`], with the palette variant chosen through the palette's slot map
+    /// (`slot` 0..35; slot 16 gives the normal colours, an unused slot falls back to it): banks
+    /// whose frames each carry their own small palette (the logos) need this.
+    pub fn image_in_slot(
+        &self,
+        record: usize,
+        group: usize,
+        image: usize,
+        slot: usize,
+    ) -> Option<RgbaImage> {
+        const NORMAL_SLOT: usize = 16;
+        let rec = self.lad.records.get(record)?;
+        let variant = self.palettes.get(&rec.palette_id()).map_or(0, |bank| {
+            let pick = |s: usize| bank.slots.get(s).copied().filter(|&v| v != 0xff);
+            pick(slot).or_else(|| pick(NORMAL_SLOT)).unwrap_or(0) as usize
+        });
+        self.image(record, group, image, variant)
+    }
+
     /// Image `image` of `group` of `record`, coloured with palette number `shade` of the record's
     /// bank (clamped to the bank size). Index 0 becomes transparent.
     pub fn image(
