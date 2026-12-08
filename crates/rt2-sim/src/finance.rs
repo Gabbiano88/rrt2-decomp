@@ -331,7 +331,8 @@ impl Company {
     /// `0x43abc0`: the weighted 5-year return at share price `price` (finance.md 16.2): over
     /// this year and the four before (since the founding), year k's
     /// `(dividends + price - the price a year before) / that price`, weighted `5 - k`; this
-    /// year's return is annualized by `month / 12`. The stock screen's company view shows it.
+    /// year counts with the weight `(5 - k) * month / 12` in the divisor only. The stock screen's
+    /// company view shows it (night2ex, January 1876: CSX 39.4 %, the Nottingham Northern 28.0 %).
     pub fn weighted_return(&self, ctx: &Ctx, price: f64) -> f64 {
         let (mut num, mut den) = (0.0f64, 0.0f64);
         for i in 0..5i32 {
@@ -354,11 +355,10 @@ impl Company {
             } else {
                 self.arch_metrics[i as usize][7]
             };
-            let mut ret = if p0 > 0.0 { (dv + pe - p0) / p0 } else { 1.0 };
+            let ret = if p0 > 0.0 { (dv + pe - p0) / p0 } else { 1.0 };
             let mut w = f64::from(5 - i);
             if i == 0 {
                 let f = f64::from(ctx.month) / 12.0;
-                ret /= f;
                 w *= f;
             }
             num += f64::from(5 - i) * ret;

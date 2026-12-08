@@ -4,6 +4,8 @@ Entry format: `- <Kind>: text`, where Kind is Feature, Improved, Change, Fix, Do
 
 ## Unreleased
 
+- Fix: the 5-year weighted return no longer divides this year's return by month / 12 as well; the month only shrinks this year's weight in the divisor (`0x43abc0`). In January the return came out up to twelve times too large mid-year (the stock-issue refusal quotes it); night2ex now shows CSX 39.4 % and the Nottingham Northern 28.0 %, as the original's stock view does (it showed 53.7 % for the latter).
+
 - Feature: the stock screen's View opens the company's stock view as in the original (`0x4c33e0`): Per Share Data (share price, book value, revenue, earnings and dividend per share, and the 5 Year Weighted Return in the original's one-decimal format) and the Largest Shareholders (up to three, largest first) with Other Investors holding the rest. A click on the row still opens the company report. The screenshot command takes `--info stock-N`.
 - RE: the stock view's shareholder rule (`0x43aa20`, `0x43aac0`): the persons of the game ranked by holding, the first one winning a tie, at most three; Other Investors = shares minus the named positive holdings. The labels are LNG 1005..1010 with a colon, the return `0x43a1a0` case 5 (mode 3 of `x * 100`, then "%").
 
