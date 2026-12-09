@@ -40,7 +40,7 @@ O **rrt2-decomp** estuda o executável original de _Railroad Tycoon II Platinum_
 | Plano e arquitetura | ✅ | [`docs/PLAN.md`](docs/PLAN.md) |
 | Contêiner **PK2** | ✅ | Layout, hash de nomes e precedência entre pacotes · [spec](docs/formats/pk2.md) |
 | Textos **LNG** | ✅ | 2807 strings e tabelas nomeadas · [spec](docs/formats/lng.md) |
-| Nomes dos arquivos nos PK2 | 🟡 | 328 nomes recuperados do EXE, de 2898 hashes |
+| Nomes dos arquivos nos PK2 | ✅ | 2897 de 2898 nomes recuperados dos modelos e tabelas de nomes do EXE e dos próprios arquivos do jogo; falta só a tabela de tipos de paleta (entrada 2073 do RT2) |
 | Sprites (LAD) e paletas | ✅ | Sprites decodificam com as cores certas, 1990/1990 bancos · [spec](docs/formats/lad.md) |
 | Layouts de interface (`.win`) e fontes bitmap | ✅ | Os 46 layouts de janela são lidos; as 10 fontes do jogo decodificam com métricas · [ui](docs/formats/ui.md) · [fontes](docs/formats/font.md) |
 | Áudio (`.raw`, músicas) | ✅ | Músicas com as regras originais de categoria e fade e os 123 efeitos sonoros (PCM mono 16 bits, 11025 Hz) a partir dos dados do jogo · [spec](docs/formats/sound.md) |

@@ -40,7 +40,7 @@ _El clásico de 1998 que conoces, desde el mismo punto de vista isométrico,<br>
 | Plan y arquitectura | ✅ | [`docs/PLAN.md`](docs/PLAN.md) |
 | Archivos **PK2** | ✅ | Estructura, hash de nombres de archivo y precedencia de archivos · [especificación](docs/formats/pk2.md) |
 | Tablas de cadenas **LNG** | ✅ | 2807 cadenas y tablas con nombre · [especificación](docs/formats/lng.md) |
-| Nombres de archivo dentro de PK2 | 🟡 | 328 nombres recuperados del EXE, de 2898 hashes |
+| Nombres de archivo dentro de PK2 | ✅ | 2897 de 2898 nombres recuperados de las plantillas y tablas de nombres del EXE y de los propios archivos del juego; solo falta la tabla de tipos de paleta (entrada 2073 de RT2) |
 | Sprites (LAD) y paletas | ✅ | Los sprites se decodifican con los colores correctos, 1990/1990 bancos · [especificación](docs/formats/lad.md) |
 | Diseños de interfaz (`.win`) y fuentes bitmap | ✅ | Los 46 diseños de ventana se leen correctamente; las 10 fuentes del juego se decodifican con sus métricas · [interfaz](docs/formats/ui.md) · [fuentes](docs/formats/font.md) |
 | Audio (música `.raw`) | ✅ | Música con las reglas originales de categorías y fundidos, y los 123 efectos de sonido (PCM mono de 16 bits a 11025 Hz) a partir de los datos del juego · [especificación](docs/formats/sound.md) |

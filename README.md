@@ -40,7 +40,7 @@ _The 1998 classic you know, from the same isometric viewpoint,<br>now native at 
 | Plan and architecture | ✅ | [`docs/PLAN.md`](docs/PLAN.md) |
 | **PK2** archives | ✅ | Layout, filename hash and archive precedence · [spec](docs/formats/pk2.md) |
 | **LNG** string tables | ✅ | 2807 strings and named tables · [spec](docs/formats/lng.md) |
-| Filenames inside PK2 | 🟡 | 328 names recovered from the EXE, out of 2898 hashes |
+| Filenames inside PK2 | ✅ | 2897 of 2898 names recovered from the EXE's name templates and tables and from the game's own files; only the palette-type table (RT2 entry 2073) is still unnamed |
 | Sprites (LAD) and palettes | ✅ | Sprites decode with correct colours, 1990/1990 banks · [spec](docs/formats/lad.md) |
 | UI layouts (`.win`) and bitmap fonts | ✅ | All 46 window layouts parse; the 10 game fonts decode with metrics · [ui](docs/formats/ui.md) · [fonts](docs/formats/font.md) |
 | Audio (`.raw` music) | ✅ | Music with the original category/fade rules and all 123 sound effects (mono 16-bit 11025 Hz PCM) from the game data · [spec](docs/formats/sound.md) |

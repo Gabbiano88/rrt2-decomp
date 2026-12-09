@@ -40,7 +40,7 @@ _Der Klassiker von 1998, den Sie kennen, aus derselben isometrischen Perspektive
 | Plan und Architektur | ✅ | [`docs/PLAN.md`](docs/PLAN.md) |
 | **PK2**-Archive | ✅ | Aufbau, Dateinamen-Hash und Archivvorrang · [spec](docs/formats/pk2.md) |
 | **LNG**-Stringtabellen | ✅ | 2807 Strings und benannte Tabellen · [spec](docs/formats/lng.md) |
-| Dateinamen in PK2 | 🟡 | 328 Namen aus der EXE wiederhergestellt, von 2898 Hashes |
+| Dateinamen in PK2 | ✅ | 2897 von 2898 Namen aus den Namensvorlagen und -tabellen der EXE und aus den Spieldateien selbst wiederhergestellt; nur die Palettentyp-Tabelle (RT2-Eintrag 2073) fehlt noch |
 | Sprites (LAD) und Paletten | ✅ | Sprites werden mit korrekten Farben dekodiert, 1990/1990 Bänke · [spec](docs/formats/lad.md) |
 | UI-Layouts (`.win`) und Bitmap-Schriften | ✅ | Alle 46 Fensterlayouts werden geparst; die 10 Spielschriften werden mit Metriken dekodiert · [ui](docs/formats/ui.md) · [fonts](docs/formats/font.md) |
 | Audio (`.raw`-Musik) | ✅ | Musik mit den Original-Kategorie- und Überblendregeln sowie alle 123 Soundeffekte (Mono, 16 Bit, 11025 Hz PCM) aus den Spieldaten · [spec](docs/formats/sound.md) |
