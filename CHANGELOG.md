@@ -4,6 +4,8 @@ Entry format: `- <Kind>: text`, where Kind is Feature, Improved, Change, Fix, Do
 
 ## Unreleased
 
+- Docs: map-gam.md names the five save pools it still listed as unknown (cars, smoke, catchment links, cargo lots, track reservations) and the industry pool, and the tile structure chains' five kinds, pointing to the specs and code that use each record.
+
 ## v0.6.0 — 2026-11-19
 
 - Feature: automatic demand-matched car pre-fill when adding stops in `TrainEdit`, plus live YTD train profit (`+0xfd`), class/speed/cars in the main window's Trains tab, and an expand/collapse toggle (`mwexpand`) on the center box.

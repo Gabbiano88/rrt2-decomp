@@ -179,16 +179,16 @@ Ordem no arquivo, global do pool, tipo, tamanho (arquivo antigo / memória), uso
 
 | # | Pool | Tipo | Tam | Conteúdo |
 |---|---|---|---|---|
-| 1 | `0x574c54` | 2 | 7 | **estruturas**; `tile.struct_id` indexa o slot (alta: nº de ids distintos == nº de registros em B&O, teste). Byte 0/1 = tipo/variante (p.ex. `03 17`), resto 0 nos maps |
+| 1 | `0x574c54` | 2 | 7 | **cadeias de estruturas por tile**: `u8 tipo, u32 id, u16 próximo` (`trainstep/mem.rs`); `tile.struct_id` (bytes 5-6 do tile) é o primeiro registro e `próximo` (+5) o seguinte no mesmo tile, 0 = fim. Tipo 1: fumaça (slot do pool 7, na cadeia do tile onde nasceu); 2: vagão (pool 5, no tile do próprio vagão); 3: construção (pool 6, um registro por tile da pegada, todos dentro da caixa da construção); 4: estação (pool 2, um por estação, no tile do trilho dela, ou em nenhum tile quando esse tile já tem o rótulo de um lugar); 5: lugar (pool 13, no ponto do rótulo) |
 | 2 | `0x574c60` | 5 | 0x39B / 0x4C7 | **estações** (Oxford, Slough, London no Example; vazio em maps e Tutorial). Nome char[32] em +26; +4 = id de objeto `c74`, +8 = tipo 0/1/2, +0xa/+0xe = x,y i32 |
 | 3 | `0x574c68` | 3 | 0x4DC / 0x576 | **pessoas/personas**: id u32 +0, nome em +8, biografia em +0x27 |
 | 4 | `0x574c6c` | 4 | 0x196C / 0x4E86 | **empresas**: id u32 +0, nome char[32] em +4; +0x2c u32 (10000, 40000, 20000, 80000...), +0x134/+0x138 (10000/12000; 23000/15244...), +0x148 ano (1870) |
-| 5 | `0x574c70` | 7 | 0x4F | desconhecido (51 no Example) |
-| 6 | `0x574c74` | 8 | 0x9F | **objetos de mapa** (387 no Tutorial, 13 em B&O, 0 em Britain.MAP); +7 flag; se 0, +8 u16 = estação (`c60`), senão x,y i16 em +0x22/+0x24; +0x9d = região do tile; +0x52 tipo (4->3 na conversão `<0x2338`). Função exata incerta (indústrias?) |
-| 7 | `0x574c78` | 9 | 0x23 | desconhecido (99 no Example) |
-| 8 | `0x574c58` | 10 | 0xE | desconhecido (72 no Example, 11 em B&O) |
-| 9 | `0x574c7c` | 11 | 0x11 | desconhecido (150 no Tutorial, 331 no Example) |
-| 10 | `0x574c80` | 12 | 5 | desconhecido (33 no Example) |
+| 5 | `0x574c70` | 7 | 0x4F | **veículos dos trens** (locomotiva, tênder e vagões; 51 no Example): `+0`/`+2` vagão da frente/de trás, posição no trecho, carga; campos em `trains.md` 10.1 e `trainstep/motion.rs` |
+| 6 | `0x574c74` | 8 | 0x9F | **indústrias e casas** (construções do mapa: 387 no Tutorial, 13 em B&O, 0 em Britain.MAP; `list_industries`, `industry.rs`); +7 flag; se 0, +8 u16 = estação (`c60`, as construções da estação), senão x,y i16 em +0x22/+0x24; +0x9d = região do tile; +0x52 tipo (4->3 na conversão `<0x2338`); +0x50 cabeça da cadeia do pool 15, +0x2f a dos elos do pool 8 |
+| 7 | `0x574c78` | 9 | 0x23 | **fumaça e vapor das locomotivas** (99 no Example; `anim_object_step` `0x4283e0`, `trains.md` 10.6, `trainstep/anim.rs`) |
+| 8 | `0x574c58` | 10 | 0xE | **elos de captação estação-construção** (72 no Example, 11 em B&O): `u16` construção, ..., `i32` próximo em +0xa; um registro por estação que alcança a construção, cadeia a partir de construção `+0x2f` (`station_catchment_test` `0x407030`, `station_rebuild_links` `0x4071b0`; `tick/town.rs`, `build/station.rs`) |
+| 9 | `0x574c7c` | 11 | 0x11 | **lotes de carga** (150 no Tutorial, 331 no Example): `+0` carga (i8), `+1` u16 indústria de origem, ...; 0x15 bytes na memória e no formato `0x2348` (a conversão zera `+0x11..+0x15`, `convert.rs`); campos em `cargo.md` 2 e `trainstep/arrive.rs` |
+| 10 | `0x574c80` | 12 | 5 | **reservas de via dos trens** (33 no Example): `+0` saída, `+1` u16 trem, `+3` u16 próxima; cadeia a partir da peça de trilho `+3` (`trains.md` 10.1 e 10.4, `0x4d36a0`/`0x4d3770`) |
 | 11 | `0x574c84` | 13 | 0x24 | **peças de trilho pré-construídas**; `tile.track_id` indexa o slot (alta: 184 ids == 184 registros no Example, 21 em B&O, teste) |
 | 12 | `0x574c64` | 1 | 0x143 | **trens** (lista ligada): nome char[32] em +12; +0x3b u8 = nº de carros; +0x59 i32 = nº de passos da rota, +0x65 i32 = flag da rota (ver extras) |
 | 13 | `0x574c5c` | 14 | 0x96 | **lugares** (cidades, regiões, mares): ver 5.4 |
@@ -223,7 +223,7 @@ Ambos os `.GAM` derivam de **Britain.MAP** (mesmo `game_seed` 183274, 300x300), 
 ## 7. Perguntas abertas
 
 1. ~~`var`, `flags2`, `flags6` e a tabela `ground`~~: resolvido na seção 3.2 (id de 10 bits, classes, overlays). Resta o bit 3 de `tile[0]` (desenha algo no modo de território, `0x511a90`) e a tabela `0x552cd4` das versões `0x233D..0x2341`.
-2. Função dos pools 5, 7, 8, 9, 10, 15 e do pool 6 (objetos); campos de empresas e lugares além dos listados; o estado global além de data/velocidade.
+2. ~~Função dos pools 5, 7, 8, 9, 10, 15 e do pool 6~~: resolvido na tabela da seção 5.3 (os campos de cada registro estão nas specs e no código que os usa). Restam aqui os campos de empresas e lugares além dos listados e o estado global além de data/velocidade, também já usados pela simulação (`crates/rt2-sim`).
 3. Bloco `0x86` em 0x8793 e vista em 0x8819.
 4. O estado do RNG **não** está no arquivo: como o original o semeia ao carregar (valor residual do processo), necessário para o teste de nível 2.
 5. Campos novos dos registros `0x2348` (ver 1.1): significado desconhecido; é onde o diff campo a campo do oráculo deve começar.

@@ -44,7 +44,7 @@ _您熟悉的 1998 年经典之作，同样的等距视角，<br>如今原生支
 | 精灵图（LAD）与调色板 | ✅ | 精灵图可正确解码并还原色彩，1990/1990 个图库 · [spec](docs/formats/lad.md) |
 | 界面布局（`.win`）与位图字体 | ✅ | 全部 46 个窗口布局均可解析；10 种游戏字体可连同字体度量一起解码 · [ui](docs/formats/ui.md) · [fonts](docs/formats/font.md) |
 | 音频（`.raw` 音乐） | ✅ | 按原版的分类/淡入淡出规则播放音乐，并支持游戏数据中的全部 123 个音效（单声道 16 位 11025 Hz PCM） · [spec](docs/formats/sound.md) |
-| 地图与存档（`.MAP` `.MP2` `.GAM`） | 🟡 | 两个格式版本（0x233C、0x2348）：随游戏附带的全部 128 个文件以及原版写出的存档均可逐字节完整解析；地形、日期、种子、地点、公司、规则已解码；车站和列车部分解码 · [spec](docs/formats/map-gam.md) |
+| 地图与存档（`.MAP` `.MP2` `.GAM`） | ✅ | 两个格式版本（0x233C、0x2348）：随游戏附带的全部 128 个文件以及原版写出的存档均可逐字节完整解析；地形、日期、种子、地点、公司、规则已解码；所有池均已识别（车站、列车及其车辆、工业、货物批次、集货范围链接、轨道预留、烟雾），记录字段在模拟使用它们的地方有说明 · [spec](docs/formats/map-gam.md) |
 | 模拟规格（列车、货物、经济……） | 🟡 | 时间/日历/主循环、随机数生成器、货物经济、列车运行/故障/成本、轨道/车站建设及吸引范围、金融（股价、利息、股息）、城镇与产业增长、竞争对手 AI、世界刻顺序和场景规则语言，大部分已与原版逐位精确验证 · [time](docs/spec/time.md) · [rng](docs/spec/rng.md) · [cargo](docs/spec/cargo.md) · [trains](docs/spec/trains.md) · [track](docs/spec/terrain-track.md) · [finance](docs/spec/finance.md) · [growth](docs/spec/world-growth.md) · [AI](docs/spec/ai.md) · [world tick](docs/spec/world-tick.md) · [scenarios](docs/spec/scenarios.md) |
 | 差分测试框架（Unicorn） | ✅ | 在模拟器中运行原版函数，以进行逐位精确比较 · [docs](docs/oracle.md) |
 | 渲染引擎（wgpu） | ✅ | 使用游戏原版精确地形纹理渲染原版地图，包括河流、道路、海滩、轨道、树木、城镇、产业和车站，以及平滑插值的**行驶列车与烟雾**；精灵图经高清放大；4K 下约 70 fps · `cargo run --release -p rt2-viewer -- <地图>` |
