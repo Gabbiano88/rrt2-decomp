@@ -60,7 +60,7 @@ fn script_width(text: &str, size: f32) -> f32 {
 /// Rows of a page table block, `(cells…)`.
 fn table_rows(b: Option<&Block>) -> Vec<Vec<String>> {
     match b {
-        Some(Block::Table { table, .. }) => table.rows.iter().cloned().collect(),
+        Some(Block::Table { table, .. }) => table.rows.clone(),
         _ => Vec::new(),
     }
 }
@@ -111,7 +111,7 @@ fn thousands(v: i64) -> String {
     let d = v.to_string();
     let mut out = String::new();
     for (i, c) in d.chars().enumerate() {
-        if i > 0 && (d.len() - i) % 3 == 0 {
+        if i > 0 && (d.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -175,7 +175,7 @@ impl AppState {
             Layout::at(Anchor::TopLeft, w * s, h * s).offset((pad_x + x) * s, (pad_y + y) * s)
         };
         let size = (16.5 * s).round().max(9.0);
-        self.view_heading_and_logos(ui, root, &page, logo, &at, size, s);
+        self.view_heading_and_logos(ui, root, page, logo, &at, size, s);
 
         // Headings (`0x4f3180` style 4: centred on the box's last line, underlined).
         let heads: [(u32, &str, f32, f32, f32); 4] = [

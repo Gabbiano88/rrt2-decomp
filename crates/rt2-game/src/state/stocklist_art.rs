@@ -120,7 +120,6 @@ fn wrap_two(text: &str, size: f32, w: f32) -> Vec<String> {
 
 /// One company row of the page.
 struct Row {
-    slot: u32,
     name: String,
     logo: usize,
     price: i32,
@@ -209,11 +208,10 @@ impl AppState {
             .zip(&quotes)
             .skip(page * per)
             .take(per)
-            .map(|((slot, name, logo), q)| {
+            .map(|((_, name, logo), q)| {
                 let (price, held) = q.as_ref().map_or((0, 0), |q| (q.price, q.held));
                 let link = |plain: bool, other: bool| (own && (plain || other)).then_some(plain);
                 Row {
-                    slot: *slot,
                     name: name.clone(),
                     logo: *logo,
                     price,
