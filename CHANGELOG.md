@@ -4,6 +4,7 @@ Entry format: `- <Kind>: text`, where Kind is Feature, Improved, Change, Fix, Do
 
 ## Unreleased
 
+- Fix: the stock company view's graph-colour boxes and Previous / Next links respond to clicks; their action ids lay inside the stock list's View range, which took the clicks first. View on the Personal page switches to the Corporate tab as the original's does (`0x4c5b80`), so the Personal tab can be clicked to go back.
 - Fix: the stock screen's Personal page footer "Esc: close" is in the UI string table (with its five translations); debug builds stopped on it as a missing string.
 - Improved: the stock screen's Personal page is drawn on the notepad as the original's (`0x4c40e0`): the player's portrait, cash, stocks, total and purchasing power, the players' portraits (a click shows that player's holdings), and per company its logo, price, shares owned, their value and Buy / Sell / View links, 4 to 6 rows a page with Previous / Next.
 - Feature: the stock screen's company view is drawn on the stock notepad like the original (0x4c33e0): logos, the per-share rows with graph-colour boxes, shareholders with portraits, the graph of the ticked rows over the years (0x46f010, axis rule 0x46ee30) and Previous / Next over the company set

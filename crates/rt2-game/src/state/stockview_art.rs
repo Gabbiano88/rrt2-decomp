@@ -14,9 +14,9 @@ use crate::info::{Block, Page};
 use crate::text::id as lng;
 
 /// Graph-colour box of row `i` toggles that row's line.
-pub(super) const A_STOCK_GRAPH: u32 = 6340;
-pub(super) const A_STOCK_VIEW_PREV: u32 = 6350;
-pub(super) const A_STOCK_VIEW_NEXT: u32 = 6351;
+pub(super) const A_STOCK_GRAPH: u32 = 6500;
+pub(super) const A_STOCK_VIEW_PREV: u32 = 6510;
+pub(super) const A_STOCK_VIEW_NEXT: u32 = 6511;
 
 /// Rows drawn on a fresh view (`0x4c55a8`: share price and earnings per share).
 pub(super) const GRAPH_DEFAULT: [bool; 6] = [true, false, false, true, false, false];

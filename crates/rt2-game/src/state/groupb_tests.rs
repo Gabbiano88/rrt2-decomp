@@ -570,3 +570,28 @@ fn stock_personal_page_by_clicks() {
     s.open_info(InfoScreen::Stock);
     assert_eq!(s.stock_list_person(), human);
 }
+
+/// The stock company view's own links by mouse clicks: a graph-colour box ticks its row,
+/// Next and Previous step through the companies (their ids once fell inside the stock list's
+/// View range and opened nothing).
+#[test]
+fn stock_view_links_by_clicks() {
+    use super::stockview_art::{A_STOCK_GRAPH, A_STOCK_VIEW_NEXT, A_STOCK_VIEW_PREV};
+    let Some(mut s) = state() else {
+        return;
+    };
+    let companies: Vec<u32> = s
+        .with_info(|i| i.stock_companies().into_iter().map(|c| c.0).collect())
+        .unwrap_or_default();
+    if companies.len() < 2 || companies[0] == 0 {
+        return;
+    }
+    s.open_info(InfoScreen::StockView(companies[0]));
+    let ticked = s.stock_graph[1];
+    click(&mut s, A_STOCK_GRAPH + 1);
+    assert_eq!(s.stock_graph[1], !ticked);
+    click(&mut s, A_STOCK_VIEW_NEXT);
+    assert_eq!(s.info_screen(), Some(InfoScreen::StockView(companies[1])));
+    click(&mut s, A_STOCK_VIEW_PREV);
+    assert_eq!(s.info_screen(), Some(InfoScreen::StockView(companies[0])));
+}

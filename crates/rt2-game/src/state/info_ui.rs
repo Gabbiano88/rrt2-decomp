@@ -927,6 +927,8 @@ impl AppState {
                             self.fin_act(super::dialogs::fin::FinAct::Trade, slot as i32);
                         }
                         A_SL_VIEW => {
+                            // View puts the screen on the Corporate tab (`0x4c5b80`).
+                            self.stock_tab = 1;
                             self.stock_graph = super::stockview_art::GRAPH_DEFAULT;
                             self.open_info(InfoScreen::StockView(slot));
                         }
