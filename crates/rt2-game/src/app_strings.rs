@@ -772,6 +772,7 @@ pub static APP_EN: &[&str] = &[
     "Suggest",
     "Suggested: %1",
     "Grid lines",
+    "Esc: close",
 ];
 
 /// The id of an English default.
