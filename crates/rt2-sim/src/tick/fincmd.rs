@@ -2137,6 +2137,7 @@ impl SimState {
             can_buy_margin: margin_ok,
             can_sell: self.fc_can_sell(now, p, idx, false, false, 0),
             can_short: self.fc_can_sell(now, p, idx, true, false, 0),
+            margin_trading: self.st8(MODEL_MARGIN),
         })
     }
 

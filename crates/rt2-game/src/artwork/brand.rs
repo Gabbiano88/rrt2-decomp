@@ -21,6 +21,9 @@ pub struct BrandArt {
     /// `port_14.imb` (41 records of 28 x 33; global `0x567a50`): the stock view's portraits,
     /// record 0 the silhouette of Other Investors.
     pub small_portraits: Vec<Option<SpriteId>>,
+    /// `port_56.imb` (global `0x567a4c`) with each record's size: the stock list's portrait of
+    /// the player whose holdings it shows.
+    pub big_portraits: Vec<Option<(SpriteId, [f32; 2])>>,
 }
 
 /// Palette slot of a bank's normal colours (slot 16 of the 35 slots).
@@ -35,6 +38,25 @@ fn bank_family(assets: &GameAssets, b: &mut SkinBuilder, bank: &str) -> Vec<Opti
         .map(|i| {
             lb.image_in_slot(i, 0, 0, NORMAL_SLOT)
                 .map(|img| b.add(to_skin_image(&img, 1)))
+        })
+        .collect()
+}
+
+/// As [`bank_family`], with each image's size in pixels.
+fn bank_family_sized(
+    assets: &GameAssets,
+    b: &mut SkinBuilder,
+    bank: &str,
+) -> Vec<Option<(SpriteId, [f32; 2])>> {
+    let Some(lb) = LoadedBank::open(assets, bank) else {
+        return vec![None; BRAND_COUNT];
+    };
+    (0..BRAND_COUNT)
+        .map(|i| {
+            lb.image_in_slot(i, 0, 0, NORMAL_SLOT).map(|img| {
+                let size = [img.width as f32, img.height as f32];
+                (b.add(to_skin_image(&img, 1)), size)
+            })
         })
         .collect()
 }
@@ -54,5 +76,6 @@ pub(super) fn load(assets: &GameAssets, b: &mut SkinBuilder) -> BrandArt {
         portraits: family(assets, b, "brplyr"),
         small_logos: bank_family(assets, b, "clogom14.imb"),
         small_portraits: bank_family(assets, b, "port_14.imb"),
+        big_portraits: bank_family_sized(assets, b, "port_56.imb"),
     }
 }

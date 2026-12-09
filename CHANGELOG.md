@@ -4,6 +4,7 @@ Entry format: `- <Kind>: text`, where Kind is Feature, Improved, Change, Fix, Do
 
 ## Unreleased
 
+- Improved: the stock screen's Personal page is drawn on the notepad as the original's (`0x4c40e0`): the player's portrait, cash, stocks, total and purchasing power, the players' portraits (a click shows that player's holdings), and per company its logo, price, shares owned, their value and Buy / Sell / View links, 4 to 6 rows a page with Previous / Next.
 - Feature: the stock screen's company view is drawn on the stock notepad like the original (0x4c33e0): logos, the per-share rows with graph-colour boxes, shareholders with portraits, the graph of the ticked rows over the years (0x46f010, axis rule 0x46ee30) and Previous / Next over the company set
 - Fix: the 5-year weighted return no longer divides this year's return by month / 12 as well; the month only shrinks this year's weight in the divisor (`0x43abc0`). In January the return came out up to twelve times too large mid-year (the stock-issue refusal quotes it); night2ex now shows CSX 39.4 % and the Nottingham Northern 28.0 %, as the original's stock view does (it showed 53.7 % for the latter).
 

@@ -539,3 +539,34 @@ fn suggested_cars_match_station_supply_and_route_demand() {
     click(&mut s, A_CL_OK);
     assert!(matches!(top(&s), Some(Dialog::TrainEdit { .. })));
 }
+
+/// The Personal stock page by mouse clicks: View on a row opens that company's view; a small
+/// portrait shows that player's holdings, without Buy / Sell (only the human trades); opening
+/// the screen afresh shows the human player again.
+#[test]
+fn stock_personal_page_by_clicks() {
+    use super::stocklist_art::{A_SL_BUY, A_SL_PERSON, A_SL_SELL, A_SL_VIEW};
+    let Some(mut s) = state() else {
+        return;
+    };
+    s.open_info(InfoScreen::Stock);
+    let first = s.stock_list_company(0).expect("a company on the list");
+    click(&mut s, A_SL_VIEW);
+    assert_eq!(s.info_screen(), Some(InfoScreen::StockView(first)));
+    click(&mut s, super::stock_art::A_STOCK_TAB_PERSONAL);
+    assert_eq!(s.info_screen(), Some(InfoScreen::Stock));
+
+    let human = s.human_person().map(|p| p as u32);
+    assert_eq!(s.stock_list_person(), human);
+    let players = s.with_info(|i| i.stock_players()).unwrap_or_default();
+    let Some(other) = players.iter().position(|p| Some(p.0) != human) else {
+        return;
+    };
+    click(&mut s, A_SL_PERSON + other as u32);
+    assert_eq!(s.stock_list_person(), Some(players[other].0));
+    assert!(center_of(&s, A_SL_BUY).is_none() && center_of(&s, A_SL_SELL).is_none());
+    assert!(center_of(&s, A_SL_VIEW).is_some());
+    s.close_info();
+    s.open_info(InfoScreen::Stock);
+    assert_eq!(s.stock_list_person(), human);
+}

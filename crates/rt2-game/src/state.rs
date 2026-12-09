@@ -58,6 +58,7 @@ mod overview;
 mod reports_ui;
 mod saves_ui;
 mod stock_art;
+mod stocklist_art;
 mod stockview_art;
 mod ticker;
 mod train_panel;
@@ -249,6 +250,10 @@ pub struct AppState {
     sprite_uploads: std::cell::RefCell<Vec<(SpriteId, Vec<u8>)>>,
     station_view_key: std::cell::RefCell<Option<(u8, i32, u32)>>,
     stock_tab: u8,
+    /// The person whose holdings the stock list shows (`0x55b468`; `None`: the human player)
+    /// and the list's page (`0x5794ac`).
+    stock_person: Option<u32>,
+    stock_page: usize,
     /// Rows drawn on the stock view's graph (`0x579490`).
     stock_graph: [bool; 6],
     /// The engine whose picture is in the Purchase Train window's reserved sprite.
@@ -354,6 +359,8 @@ impl AppState {
             sprite_uploads: Default::default(),
             station_view_key: Default::default(),
             stock_tab: 0,
+            stock_person: None,
+            stock_page: 0,
             stock_graph: stockview_art::GRAPH_DEFAULT,
             buy_view_key: Default::default(),
             texts,

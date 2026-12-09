@@ -636,6 +636,13 @@ impl AppState {
             return;
         };
         let day = g.world.minutes() / 1440;
+        // Opening the stock screen afresh shows the human player's holdings, page one
+        // (`0x4c5581`); coming back from a company view keeps them.
+        let fresh_stock = screen == InfoScreen::Stock
+            && !matches!(
+                g.info.map(|i| i.screen),
+                Some(InfoScreen::Stock | InfoScreen::StockView(_))
+            );
         let (keep, keep_sort) = g
             .info
             .filter(|i| i.screen == screen)
@@ -646,6 +653,10 @@ impl AppState {
             day,
             sort: keep_sort,
         });
+        if fresh_stock {
+            self.stock_person = None;
+            self.stock_page = 0;
+        }
         self.rebuild_ui();
     }
 
@@ -904,6 +915,46 @@ impl AppState {
                         self.open_info(InfoScreen::StockView(t));
                     }
                 }
+            }
+            a if (super::stocklist_art::A_SL_BUY..super::stocklist_art::A_SL_PERSON)
+                .contains(&a) =>
+            {
+                use super::stocklist_art::{A_SL_BUY, A_SL_ROW, A_SL_SELL, A_SL_VIEW};
+                let (base, k) = (a - (a - A_SL_BUY) % 10, ((a - A_SL_BUY) % 10) as usize);
+                if let Some(slot) = self.stock_list_company(k) {
+                    match base {
+                        A_SL_BUY | A_SL_SELL => {
+                            self.fin_act(super::dialogs::fin::FinAct::Trade, slot as i32);
+                        }
+                        A_SL_VIEW => {
+                            self.stock_graph = super::stockview_art::GRAPH_DEFAULT;
+                            self.open_info(InfoScreen::StockView(slot));
+                        }
+                        A_SL_ROW => self.open_info(InfoScreen::Finance(slot)),
+                        _ => {}
+                    }
+                }
+            }
+            a if (super::stocklist_art::A_SL_PERSON..super::stocklist_art::A_SL_PREV)
+                .contains(&a) =>
+            {
+                let i = (a - super::stocklist_art::A_SL_PERSON) as usize;
+                if let Some(p) = self
+                    .with_info(|info| info.stock_players().get(i).map(|p| p.0))
+                    .flatten()
+                {
+                    self.stock_person = Some(p);
+                    self.rebuild_ui();
+                }
+            }
+            super::stocklist_art::A_SL_PREV | super::stocklist_art::A_SL_NEXT => {
+                let pages = self.stock_list_pages();
+                self.stock_page = if action == super::stocklist_art::A_SL_PREV {
+                    self.stock_page.saturating_sub(1)
+                } else {
+                    (self.stock_page + 1).min(pages - 1)
+                };
+                self.rebuild_ui();
             }
             super::stock_art::A_STOCK_TAB_PERSONAL | super::stock_art::A_STOCK_TAB_CORPORATE => {
                 self.stock_tab = u8::from(action == super::stock_art::A_STOCK_TAB_CORPORATE);

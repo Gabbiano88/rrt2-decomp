@@ -227,6 +227,26 @@ impl Info<'_> {
             set.get(i + 1).map(|&c| c as u32),
         )
     }
+
+    /// The persons in the game, in the order of the stock list's small portraits (`0x46a8a0`):
+    /// slot, name and portrait record.
+    pub fn stock_players(&self) -> Vec<(u32, String, Option<usize>)> {
+        self.person_set()
+            .into_iter()
+            .map(|p| (p, self.person_name(p), self.player_portrait(p)))
+            .collect()
+    }
+
+    /// The companies of the stock list (`0x46a7f0`): slot, name and logo record.
+    pub fn stock_companies(&self) -> Vec<(u32, String, usize)> {
+        self.company_set()
+            .into_iter()
+            .map(|c| {
+                let c = c as u32;
+                (c, self.company_name(c), self.company_logo(c))
+            })
+            .collect()
+    }
 }
 
 #[cfg(test)]

@@ -476,6 +476,9 @@ pub struct TradeQuote {
     pub can_buy_margin: bool,
     pub can_sell: bool,
     pub can_short: bool,
+    /// Margin trading is on in this game (`0x573d72`): the stock list then shows the
+    /// purchasing power and keeps one row fewer a page (`0x4c5581`).
+    pub margin_trading: bool,
 }
 
 /// A manager of the table `0x54fdad` as the hire dialog shows him.

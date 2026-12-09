@@ -75,6 +75,9 @@ impl AppState {
         content: Option<Content>,
         first_scroll: usize,
     ) {
+        if self.stock_tab == 0 && self.build_stock_list_art(ui) {
+            return;
+        }
         let art = self.dialog_art.stock.clone();
         let Some((root, s)) = self.stock_frame(ui) else {
             return;
