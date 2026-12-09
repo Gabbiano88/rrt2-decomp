@@ -249,12 +249,14 @@ pub struct AppState {
     choice_answers: Vec<(u32, u8)>,
     sprite_uploads: std::cell::RefCell<Vec<(SpriteId, Vec<u8>)>>,
     station_view_key: std::cell::RefCell<Option<(u8, i32, u32)>>,
+    /// The stock screen's tab (`0x55b46c`: 0 Personal, 1 Corporate).
     stock_tab: u8,
     /// The person whose holdings the stock list shows (`0x55b468`; `None`: the human player)
-    /// and the list's page (`0x5794ac`).
+    /// and the page (`0x5794ac`), shared by both tabs (`stock_screen_page`).
     stock_person: Option<u32>,
     stock_page: usize,
-    /// Rows drawn on the stock view's graph (`0x579490`).
+    /// Rows drawn on the stock view's graph (`0x579490`): set to the defaults once per run
+    /// (`0x4c55a0`), then kept across companies and games.
     stock_graph: [bool; 6],
     /// The engine whose picture is in the Purchase Train window's reserved sprite.
     buy_view_key: std::cell::RefCell<Option<i32>>,

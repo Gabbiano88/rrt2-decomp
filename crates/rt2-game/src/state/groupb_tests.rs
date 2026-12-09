@@ -571,6 +571,49 @@ fn stock_personal_page_by_clicks() {
     assert_eq!(s.stock_list_person(), human);
 }
 
+/// The Corporate tab by mouse clicks: one company per page in stock-list order, the first
+/// shown on switching to the tab, Previous / Next only where there is a page to go to;
+/// closing and reopening the screen keeps the tab and the page; Personal starts at page 0;
+/// View on the Personal page opens Corporate at that company.
+#[test]
+fn stock_corporate_pages_by_clicks() {
+    use super::stock_art::{A_STOCK_TAB_CORPORATE, A_STOCK_TAB_PERSONAL};
+    use super::stocklist_art::A_SL_VIEW;
+    use super::stockview_art::{A_STOCK_VIEW_NEXT, A_STOCK_VIEW_PREV};
+    let Some(mut s) = state() else {
+        return;
+    };
+    let companies: Vec<u32> = s
+        .with_info(|i| i.stock_companies().into_iter().map(|c| c.0).collect())
+        .unwrap_or_default();
+    if companies.len() < 2 {
+        return;
+    }
+    s.open_info(InfoScreen::Stock);
+    click(&mut s, A_STOCK_TAB_CORPORATE);
+    assert_eq!(s.info_screen(), Some(InfoScreen::StockView(companies[0])));
+    assert!(center_of(&s, A_STOCK_VIEW_PREV).is_none());
+    click(&mut s, A_STOCK_VIEW_NEXT);
+    assert_eq!(s.info_screen(), Some(InfoScreen::StockView(companies[1])));
+
+    s.close_info();
+    s.open_info(InfoScreen::Stock);
+    assert_eq!(s.info_screen(), Some(InfoScreen::StockView(companies[1])));
+    click(&mut s, A_STOCK_VIEW_PREV);
+    assert_eq!(s.info_screen(), Some(InfoScreen::StockView(companies[0])));
+
+    click(&mut s, A_STOCK_TAB_PERSONAL);
+    assert_eq!(s.info_screen(), Some(InfoScreen::Stock));
+    let second = s
+        .stock_list_company(1)
+        .expect("a second company on the list");
+    click(&mut s, A_SL_VIEW + 1);
+    assert_eq!(s.info_screen(), Some(InfoScreen::StockView(second)));
+    s.close_info();
+    s.open_info(InfoScreen::Stock);
+    assert_eq!(s.info_screen(), Some(InfoScreen::StockView(second)));
+}
+
 /// The stock company view's own links by mouse clicks: a graph-colour box ticks its row,
 /// Next and Previous step through the companies (their ids once fell inside the stock list's
 /// View range and opened nothing).

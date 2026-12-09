@@ -4,6 +4,8 @@ Entry format: `- <Kind>: text`, where Kind is Feature, Improved, Change, Fix, Do
 
 ## Unreleased
 
+- Improved: the stock screen's Corporate tab is the company view, one company a page in stock-list order, as in the original: switching to it shows the first company, Previous / Next step through the rest, View on the Personal page opens it at that company, and closing and reopening the screen keeps the tab and the page (`0x4c5380`, `0x4c5600`, `0x4c5b80`). It showed a list of all companies.
+- RE: the stock screen keeps one page number for both tabs (`0x5794ac`): a tab switch sets it to 0, reopening the screen keeps it unless it is past the last page, and it outlives loading another game. The graph's ticked rows (`0x579490`) get their defaults once per run (`0x4c55a0`) and are then kept; they were reset on every View.
 - Fix: the stock company view's graph-colour boxes and Previous / Next links respond to clicks; their action ids lay inside the stock list's View range, which took the clicks first. View on the Personal page switches to the Corporate tab as the original's does (`0x4c5b80`), so the Personal tab can be clicked to go back.
 - Fix: the stock screen's Personal page footer "Esc: close" is in the UI string table (with its five translations); debug builds stopped on it as a missing string.
 - Improved: the stock screen's Personal page is drawn on the notepad as the original's (`0x4c40e0`): the player's portrait, cash, stocks, total and purchasing power, the players' portraits (a click shows that player's holdings), and per company its logo, price, shares owned, their value and Buy / Sell / View links, 4 to 6 rows a page with Previous / Next.

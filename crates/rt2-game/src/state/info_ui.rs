@@ -632,17 +632,11 @@ impl AppState {
     }
 
     pub(super) fn open_info(&mut self, screen: InfoScreen) {
+        let screen = self.stock_screen_page(screen);
         let Screen::Game(g) = &mut self.screen else {
             return;
         };
         let day = g.world.minutes() / 1440;
-        // Opening the stock screen afresh shows the human player's holdings, page one
-        // (`0x4c5581`); coming back from a company view keeps them.
-        let fresh_stock = screen == InfoScreen::Stock
-            && !matches!(
-                g.info.map(|i| i.screen),
-                Some(InfoScreen::Stock | InfoScreen::StockView(_))
-            );
         let (keep, keep_sort) = g
             .info
             .filter(|i| i.screen == screen)
@@ -653,11 +647,54 @@ impl AppState {
             day,
             sort: keep_sort,
         });
-        if fresh_stock {
-            self.stock_person = None;
-            self.stock_page = 0;
-        }
         self.rebuild_ui();
+    }
+
+    /// The stock screen's tab and page. One page number (`[0x5794ac]`) serves both tabs: on
+    /// Personal the page of company rows, on Corporate the company shown, one per page in
+    /// stock-list order. Opening the screen afresh shows the human player's holdings
+    /// (`0x4c5565`) and keeps the tab and the page, which goes back to 0 only when it is past
+    /// the last page (`0x4c5600`); the page even outlives loading another game. On Corporate
+    /// `InfoScreen::Stock` is the company view of the page's company, and any company view
+    /// puts the screen on Corporate at that company's page (View on the Personal page,
+    /// `0x4c5b80`).
+    fn stock_screen_page(&mut self, screen: InfoScreen) -> InfoScreen {
+        if !matches!(screen, InfoScreen::Stock | InfoScreen::StockView(_)) {
+            return screen;
+        }
+        let companies: Vec<u32> = self
+            .with_info(|i| i.stock_companies().into_iter().map(|c| c.0).collect())
+            .unwrap_or_default();
+        let fresh = screen == InfoScreen::Stock
+            && !matches!(
+                self.info_screen(),
+                Some(InfoScreen::Stock | InfoScreen::StockView(_))
+            );
+        if fresh {
+            self.stock_person = None;
+            let pages = if self.stock_tab == 1 {
+                companies.len()
+            } else {
+                self.stock_list_pages()
+            };
+            if self.stock_page >= pages {
+                self.stock_page = 0;
+            }
+        }
+        let screen = match screen {
+            InfoScreen::Stock if self.stock_tab == 1 => companies
+                .get(self.stock_page)
+                .map_or(screen, |&c| InfoScreen::StockView(c)),
+            _ => screen,
+        };
+        if let InfoScreen::StockView(c) = screen {
+            let slot = self.resolved_company(c);
+            if let Some(i) = companies.iter().position(|&x| x == slot) {
+                self.stock_tab = 1;
+                self.stock_page = i;
+            }
+        }
+        screen
     }
 
     pub(super) fn close_info(&mut self) {
@@ -761,6 +798,11 @@ impl AppState {
     }
 
     fn info_back(&mut self, screen: InfoScreen) {
+        if matches!(screen, InfoScreen::StockView(_)) {
+            // Back from a company view goes to the Personal page.
+            self.stock_tab = 0;
+            self.stock_page = 0;
+        }
         if let Some(p) = screen.parent() {
             self.open_info(p);
         }
@@ -886,7 +928,6 @@ impl AppState {
                     .filter(|&id| id != 0);
                 match id {
                     Some(id) => {
-                        self.stock_graph = super::stockview_art::GRAPH_DEFAULT;
                         self.open_info(InfoScreen::StockView(id));
                     }
                     None => self.info_row(row),
@@ -927,9 +968,6 @@ impl AppState {
                             self.fin_act(super::dialogs::fin::FinAct::Trade, slot as i32);
                         }
                         A_SL_VIEW => {
-                            // View puts the screen on the Corporate tab (`0x4c5b80`).
-                            self.stock_tab = 1;
-                            self.stock_graph = super::stockview_art::GRAPH_DEFAULT;
                             self.open_info(InfoScreen::StockView(slot));
                         }
                         A_SL_ROW => self.open_info(InfoScreen::Finance(slot)),
@@ -959,11 +997,13 @@ impl AppState {
                 self.rebuild_ui();
             }
             super::stock_art::A_STOCK_TAB_PERSONAL | super::stock_art::A_STOCK_TAB_CORPORATE => {
-                self.stock_tab = u8::from(action == super::stock_art::A_STOCK_TAB_CORPORATE);
-                if matches!(self.info_screen(), Some(InfoScreen::StockView(_))) {
+                // Switching tabs starts at page 0; the tab already shown does nothing
+                // (`0x4c5380`). Corporate thus opens the first company in list order.
+                let tab = u8::from(action == super::stock_art::A_STOCK_TAB_CORPORATE);
+                if tab != self.stock_tab {
+                    self.stock_tab = tab;
+                    self.stock_page = 0;
                     self.open_info(InfoScreen::Stock);
-                } else {
-                    self.rebuild_ui();
                 }
             }
             A_INFO_FLEET => {
